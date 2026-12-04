@@ -75,6 +75,34 @@
             border-radius: 999px
         }
 
+        .loading {
+            text-align: center;
+            padding: 70px 20px;
+            color: var(--mut)
+        }
+
+        .loading .spin {
+            width: 46px;
+            height: 46px;
+            margin: 0 auto 18px;
+            border: 4px solid rgba(59, 108, 255, .2);
+            border-top-color: #3b6cff;
+            border-radius: 50%;
+            animation: girar .8s linear infinite
+        }
+
+        .loading h2 {
+            font-size: 18px;
+            color: #e8ecf8;
+            margin-bottom: 6px
+        }
+
+        @keyframes girar {
+            to {
+                transform: rotate(360deg)
+            }
+        }
+
         .drop {
             display: block;
             border: 2px dashed #3b6cff;
@@ -397,7 +425,12 @@
             <button class="page" data-pg="propagandista">🧑‍💼 Evolução de visitas</button>
         </nav>
         <div class="pg" id="pg-prescricoes">
-        <label class="drop" id="drop"><input type="file" id="file" accept=".xlsx,.xls,.csv" hidden>
+        <div class="loading" id="loading">
+            <div class="spin"></div>
+            <h2>Carregando a base de prescrições...</h2>
+            <p>Isso pode levar alguns segundos.</p>
+        </div>
+        <label class="drop" id="drop" style="display:none"><input type="file" id="file" accept=".xlsx,.xls,.csv" hidden>
             <h2>📂 Arraste aqui a base de prescrições</h2>
             <p>ou clique para escolher o arquivo (.xlsx ou .csv). O arquivo é lido só no seu computador e fica salvo neste navegador — nas próximas vezes o painel já abre com ele.</p>
             <p style="margin-top:8px">Colunas esperadas: Mês · ID Produto · Produto · Empresa · Subcategoria ·
@@ -720,7 +753,7 @@
         const drop = document.getElementById('drop'), err = document.getElementById('err'), info = document.getElementById('info');
         const fmtData = t => new Date(t).toLocaleString('pt-BR', {day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit'});
         function showApp(meta) {
-            err.textContent = ''; drop.style.display = 'none'; document.getElementById('app').style.display = 'block';
+            err.textContent = ''; drop.style.display = 'none'; document.getElementById('loading').style.display = 'none'; document.getElementById('app').style.display = 'block';
             ['atualizar', 'exportar', 'apagar'].forEach(id => document.getElementById(id).style.display = 'inline-block');
             if (meta) info.textContent += ` · atualizada em ${fmtData(meta.updated)}`;
             render();
@@ -796,9 +829,15 @@
             const ok = o => o && o.recs && o.recs.length;
             let use = null;
             for (const o of [b, EMB, site]) if (ok(o) && (!use || (o.updated || 0) > (use.updated || 0))) use = o;
-            if (!use) {info.textContent = 'Nenhuma base carregada'; return;}
-            BASE = use.recs; META = use; load(BASE); showApp(use);
-        });
+            if (!use) {semBase(); return;}
+            try {BASE = use.recs; META = use; load(BASE); showApp(use);}
+            catch (x) {console.warn(x); semBase();}
+        }).catch(x => {console.warn(x); semBase();});
+        // nada para abrir: tira a tela de carregamento e mostra a de enviar arquivo
+        function semBase() {
+            document.getElementById('loading').style.display = 'none'; drop.style.display = 'block';
+            info.textContent = 'Nenhuma base carregada';
+        }
         // ===== EVOLUÇÃO DE VISITAS =====
         // Dados oficiais (todos os computadores veem). Formato: ["AAAA-MM", visitas, propagandistas]
         // Para incluir um mês novo, acrescente uma linha aqui (ou use o formulário do painel e o botão "Copiar dados para o código").
