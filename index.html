@@ -394,7 +394,7 @@
         </header>
         <nav class="pages" id="pages">
             <button class="page on" data-pg="prescricoes">💊 Análise de prescrições</button>
-            <button class="page" data-pg="propagandista">🧑‍💼 Estudo propagandista</button>
+            <button class="page" data-pg="propagandista">🧑‍💼 Evolução de visitas</button>
         </nav>
         <div class="pg" id="pg-prescricoes">
         <label class="drop" id="drop"><input type="file" id="file" accept=".xlsx,.xls,.csv" hidden>
@@ -931,10 +931,10 @@
         };
         document.querySelectorAll('[data-vr]').forEach(b => b.onclick = () => {vRange = b.dataset.vr; document.querySelectorAll('[data-vr]').forEach(x => x.classList.toggle('on', x == b)); renderVisitas();});
         renderVisitas();
-        // ===== PÁGINAS (Análise de prescrições / Estudo propagandista) =====
+        // ===== PÁGINAS (Análise de prescrições / Evolução de visitas) =====
         const PAGES = {
             prescricoes: {t: 'Análise de <span>Prescrições</span>', s: 'Trade Marketing · Pet — lê a base baixada da plataforma e aplica as regras do MAPA PRODUTOS', actions: true},
-            propagandista: {t: 'Estudo <span>Propagandista</span>', s: 'Trade Marketing · Pet — visitas e produtividade da equipe de propaganda', actions: false}
+            propagandista: {t: 'Evolução de <span>Visitas</span>', s: 'Trade Marketing · Pet — visitas e produtividade da equipe de propaganda', actions: false}
         };
         function abrirPagina(pg) {
             if (!PAGES[pg]) pg = 'prescricoes';
