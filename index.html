@@ -566,6 +566,8 @@
         const M = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
         const N = s => String(s ?? "").normalize("NFC").replace(/[®™]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
         const fmt = n => Math.round(n).toLocaleString('pt-BR'); const pct = n => isFinite(n) ? (n * 100).toFixed(1).replace('.', ',') + '%' : '—';
+        // % inteiro: decimal de 5 para cima arredonda para cima, até 4 para baixo (o toFixed(6) evita erro de conta tipo 28,4999999)
+        const pct0 = n => isFinite(n) ? Math.round(+(n * 100).toFixed(6)) + '%' : '—';
         Chart.defaults.color = '#8b96b8'; Chart.defaults.font.family = 'Inter'; Chart.defaults.borderColor = 'rgba(36,48,85,.6)';
         let MONTHS = [], G = {}, ITENS = {}, cur = 0, range = 'all', stacked = false, partial = false, chart, donut;
         function toMonth(v) {
@@ -645,7 +647,7 @@
                     ctx.save(); ctx.font = '600 11px Inter'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
                     meta.data.forEach((pt, i) => {
                         const val = ds.data[i]; if (val == null) return;
-                        const txt = pct(val), w = ctx.measureText(txt).width + 10, h = 18;
+                        const txt = pct0(val), w = ctx.measureText(txt).width + 10, h = 18;
                         let y = pt.y - 16; if (y - h / 2 < ch.chartArea.top) y = pt.y + 16;
                         ctx.fillStyle = 'rgba(11,16,32,.85)'; ctx.strokeStyle = 'rgba(232,236,248,.5)'; ctx.lineWidth = 1;
                         ctx.beginPath(); ctx.roundRect(pt.x - w / 2, y - h / 2, w, h, 5); ctx.fill(); ctx.stroke();
