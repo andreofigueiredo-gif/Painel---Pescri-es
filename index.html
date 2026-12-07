@@ -892,7 +892,7 @@
                             ctx.font = '600 10px Inter'; ctx.fillStyle = '#fff';
                             ctx.fillText(fmt(val), el.x, el.y + 9);
                         } else {
-                            const txt = fmt1(val); ctx.font = '600 11px Inter';
+                            const txt = Math.round(+val.toFixed(6)).toLocaleString('pt-BR'); ctx.font = '600 11px Inter'; // inteiro: 5 para cima sobe, até 4 desce
                             const w = ctx.measureText(txt).width + 10, h = 18;
                             let y = el.y - 16; if (y - h / 2 < ch.chartArea.top) y = el.y + 16;
                             ctx.fillStyle = 'rgba(11,16,32,.85)'; ctx.strokeStyle = 'rgba(255,192,0,.6)'; ctx.lineWidth = 1;
