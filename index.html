@@ -422,6 +422,7 @@
         </header>
         <nav class="pages" id="pages">
             <button class="page on" data-pg="prescricoes">💊 Análise de prescrições</button>
+            <button class="page" data-pg="estado">🗺️ Prescrições por estado</button>
             <button class="page" data-pg="propagandista">🧑‍💼 Evolução de visitas</button>
         </nav>
         <div class="pg" id="pg-prescricoes">
@@ -431,14 +432,17 @@
             <p>Isso pode levar alguns segundos.</p>
         </div>
         <label class="drop" id="drop" style="display:none"><input type="file" id="file" accept=".xlsx,.xls,.csv" hidden>
-            <h2>📂 Arraste aqui a base de prescrições</h2>
+            <h2 id="drop-tit">📂 Arraste aqui a base de prescrições</h2>
             <p>ou clique para escolher o arquivo (.xlsx ou .csv). O arquivo é lido só no seu computador e fica salvo neste navegador — nas próximas vezes o painel já abre com ele.</p>
             <p style="margin-top:8px">Colunas esperadas: Mês · ID Produto · Produto · Empresa · Subcategoria ·
-                Prescrições</p>
+                Prescrições · UF (opcional, liga o filtro por estado)</p>
             <div class="err" id="err"></div>
         </label>
         <div id="app">
             <nav class="tabs" id="tabs"></nav>
+            <div id="aviso-uf" style="display:none;margin:0 0 12px;padding:10px 14px;border-radius:10px;background:rgba(255,207,92,.1);border:1px solid rgba(255,207,92,.35);color:#ffcf5c;font-size:13px">⚠ Base por estado, só para análise: os números dela não somam com a base geral da aba "Análise de prescrições" (diferença ainda em investigação). Use para comparar marcas e share dentro de cada estado.</div>
+            <div id="uf-box" style="display:none;align-items:center;gap:8px;margin:0 0 12px;color:#8b96b8;font-size:13px">📍 Estado
+                <select id="uf" style="background:#121a33;color:#e8ecf8;border:1px solid rgba(232,236,248,.25);border-radius:8px;padding:6px 10px;font:inherit"></select></div>
             <section class="kpis" id="kpis"></section>
             <section class="card">
                 <div class="ch">
@@ -473,6 +477,15 @@
                     </div>
                     <div style="position:relative;height:max(300px, 40vh)"><canvas id="d"></canvas></div>
                 </div>
+            </section>
+            <section class="card" id="ranking-uf" style="margin-top:14px;display:none">
+                <div class="ch">
+                    <div>
+                        <h2 id="rk-t">Por estado</h2>
+                        <p>Mercado e share de cada estado no mês de referência · clique num estado para filtrar o painel</p>
+                    </div>
+                </div>
+                <div style="max-height:520px;overflow:auto"><table id="tbuf"></table></div>
             </section>
             <section class="card" style="margin-top:14px">
                 <div class="ch">
@@ -569,7 +582,7 @@
         // % inteiro: decimal de 5 para cima arredonda para cima, até 4 para baixo (o toFixed(6) evita erro de conta tipo 28,4999999)
         const pct0 = n => isFinite(n) ? Math.round(+(n * 100).toFixed(6)) + '%' : '—';
         Chart.defaults.color = '#8b96b8'; Chart.defaults.font.family = 'Inter'; Chart.defaults.borderColor = 'rgba(36,48,85,.6)';
-        let MONTHS = [], G = {}, ITENS = {}, cur = 0, range = 'all', stacked = false, partial = false, chart, donut;
+        let MONTHS = [], G = {}, GU = {}, ITENS = {}, cur = 0, range = 'all', stacked = false, partial = false, chart, donut;
         function toMonth(v) {
             if (v instanceof Date) return v.getFullYear() * 100 + v.getMonth() + 1;
             if (typeof v === "number") {const d = new Date(Math.round((v - 25569) * 864e5)); return d.getUTCFullYear() * 100 + d.getUTCMonth() + 1;}
@@ -595,6 +608,9 @@
             set(k, v) {return this.run('readwrite', s => s.put(v, k));},
             del(k) {return this.run('readwrite', s => s.delete(k));}
         };
+        // estado: aceita sigla (SP) ou nome por extenso (São Paulo)
+        const UFNOME = {"acre": "AC", "alagoas": "AL", "amapá": "AP", "amazonas": "AM", "bahia": "BA", "ceará": "CE", "distrito federal": "DF", "espírito santo": "ES", "goiás": "GO", "maranhão": "MA", "mato grosso": "MT", "mato grosso do sul": "MS", "minas gerais": "MG", "pará": "PA", "paraíba": "PB", "paraná": "PR", "pernambuco": "PE", "piauí": "PI", "rio de janeiro": "RJ", "rio grande do norte": "RN", "rio grande do sul": "RS", "rondônia": "RO", "roraima": "RR", "santa catarina": "SC", "são paulo": "SP", "sergipe": "SE", "tocantins": "TO"};
+        const sigla = v => {const s = N(v); return UFNOME[s] || s.toUpperCase();};
         // lê a planilha e devolve os registros + meses que ela contém
         function parse(rows) {
             let h = -1; for (let i = 0; i < Math.min(rows.length, 30); i++) {
@@ -603,36 +619,52 @@
             if (h < 0) throw "Não encontrei o cabeçalho com as colunas Produto e Prescrições.";
             const H = rows[h].map(N), ix = n => H.findIndex(x => x.startsWith(n));
             const cM = ix("mês") >= 0 ? ix("mês") : ix("mes"), cP = ix("produto"), cS = ix("subcategoria"), cV = ix("prescri"), cE = ix("empresa"), cI = ix("id");
+            const cU = H.findIndex(x => x === "uf" || x.startsWith("uf ") || x.startsWith("estado")); // opcional: estado (sigla)
             if ([cM, cP, cS, cV].some(x => x < 0)) throw "Faltam colunas. Preciso de: Mês, Produto, Subcategoria e Prescrições.";
             const recs = [], months = new Set();
             for (const r of rows.slice(h + 1)) {
                 const mk = toMonth(r[cM]); const v = +String(r[cV]).replace(/\./g, "").replace(",", ".");
                 if (!mk || !isFinite(v)) continue; const p = String(r[cP] ?? "").trim(); if (!p) continue; months.add(mk);
-                recs.push([mk, cI >= 0 ? String(r[cI]) : "", p, String(r[cS] ?? "").trim(), cE >= 0 ? String(r[cE] ?? "").trim() : "", v]);
+                recs.push([mk, cI >= 0 ? String(r[cI]) : "", p, String(r[cS] ?? "").trim(), cE >= 0 ? String(r[cE] ?? "").trim() : "", v, cU >= 0 ? sigla(r[cU]) : ""]);
             }
             if (!recs.length) throw "Não encontrei linhas válidas nesta planilha.";
             return {recs, months};
         }
         // monta os totais a partir dos registros salvos
         function load(recs) {
-            const seen = {}; G = {}; ITENS = {}; const ms = new Set(); let used = 0;
-            for (const [mk, id, raw, sub, emp, v] of recs) {
+            const seen = {}; G = {}; GU = {}; ITENS = {}; const ms = new Set(); let used = 0;
+            const fUF = UF && recs.some(r => r[6]) ? UF : ''; // filtro de estado só vale se a base tiver a coluna
+            for (const [mk, id, raw, sub, emp, v, uf] of recs) {
                 const p = N(raw); if (!p || isPet(p)) continue; ms.add(mk);
                 for (const [k, rule] of Object.entries(R)) {
                     const rs = [rule, ...(rule.plus || [])]; const hit = rs.find(x => matchRule(x, p, sub)); if (!hit) continue;
-                    G[k] = G[k] || {};
-                    if (hit.sub === "*") {const key = k + "|" + id + "|" + p + "|" + mk; if (seen[key] !== undefined) {if (v > seen[key]) {G[k][mk] += v - seen[key]; seen[key] = v;} continue;} seen[key] = v;}
-                    G[k][mk] = (G[k][mk] || 0) + v;
-                    ITENS[k] = ITENS[k] || {}; const nm = raw + " (" + sub + (emp ? " · " + emp : "") + ")";
-                    ITENS[k][nm] = ITENS[k][nm] || {}; ITENS[k][nm][mk] = (ITENS[k][nm][mk] || 0) + v; used++; break;
+                    // "*" = produto conta 1x por mês (e por estado), mesmo aparecendo em várias subcategorias: fica o maior valor
+                    let d = v, dup = false;
+                    if (hit.sub === "*") {const key = k + "|" + id + "|" + p + "|" + mk + "|" + (uf || ""); if (seen[key] !== undefined) {dup = true; d = Math.max(0, v - seen[key]); seen[key] = Math.max(v, seen[key]);} else seen[key] = v;}
+                    if (uf) {const o = ((GU[uf] = GU[uf] || {})[k] = GU[uf][k] || {}); o[mk] = (o[mk] || 0) + d;} // totais por estado (ranking)
+                    if (fUF && uf !== fUF) break;
+                    G[k] = G[k] || {}; G[k][mk] = (G[k][mk] || 0) + d;
+                    if (!dup) {
+                        ITENS[k] = ITENS[k] || {}; const nm = raw + " (" + sub + (emp ? " · " + emp : "") + ")";
+                        ITENS[k][nm] = ITENS[k][nm] || {}; ITENS[k][nm][mk] = (ITENS[k][nm][mk] || 0) + v; used++;
+                    }
+                    break;
                 }
             }
-            if (!used) throw "Li o arquivo, mas nenhum produto bateu com as regras. Confira se é a base de prescrições certa.";
+            if (!used) throw fUF ? `Nenhuma prescrição desses produtos em ${fUF}.` : "Li o arquivo, mas nenhum produto bateu com as regras. Confira se é a base de prescrições certa.";
             const arr = [...ms].sort(); const a = arr[0], b = arr[arr.length - 1]; MONTHS = [];
             for (let k = a; k <= b; k = (k % 100 === 12 ? (Math.floor(k / 100) + 1) * 100 + 1 : k + 1))MONTHS.push(k);
             const now = new Date(), nk = now.getFullYear() * 100 + now.getMonth() + 1; partial = (b >= nk);
             document.getElementById('parc').classList.toggle('on', partial);
-            document.getElementById('info').textContent = `Base: ${lab(a)} a ${lab(b)}` + (partial ? ` · ${lab(b)} parcial` : "");
+            document.getElementById('info').textContent = `Base: ${lab(a)} a ${lab(b)}` + (partial ? ` · ${lab(b)} parcial` : "") + (fUF ? ` · ${fUF}` : "");
+        }
+        // ===== FILTRO DE ESTADO (aparece só quando a base tem a coluna UF/Estado) =====
+        let UF = '';
+        function atualizarUFs() {
+            const sel = document.getElementById('uf'), ufs = [...new Set((BASE || []).map(r => r[6]).filter(Boolean))].sort();
+            document.getElementById('uf-box').style.display = ufs.length ? 'inline-flex' : 'none';
+            if (UF && !ufs.includes(UF)) UF = '';
+            sel.innerHTML = `<option value="">${F === 'uf' ? 'Todos os estados (soma)' : 'Brasil (todos)'}</option>` + ufs.map(u => `<option${u === UF ? ' selected' : ''}>${u}</option>`).join('');
         }
         const ser = keys => MONTHS.map(m => keys.reduce((s, k) => s + ((G[k] || {})[m] || 0), 0));
         function hexA(h, a) {const n = parseInt(h.slice(1), 16); return `rgba(${n >> 16},${n >> 8 & 255},${n & 255},${a})`}
@@ -744,6 +776,21 @@
                 const rows = b.ks.flatMap(k => Object.entries(ITENS[k] || {}).map(([nm, o]) => [nm, o[mk] || 0]));
                 return `<details><summary><b>${b.nm}</b> — ${lab(mk)}: ${fmt(b.d[last])} (${rows.length} itens)</summary><table>${rows.map(r => `<tr><td>${r[0]}</td><td>${fmt(r[1])}</td></tr>`).join('') || '<tr><td>Nenhum produto encontrado na base</td><td></td></tr>'}</table></details>`
             }).join('');
+            // ranking por estado (só na aba "Prescrições por estado")
+            const ufs = Object.keys(GU), rk = document.getElementById('ranking-uf');
+            rk.style.display = F === 'uf' && ufs.length ? 'block' : 'none';
+            if (F === 'uf' && ufs.length) {
+                const mp = prev >= 0 ? MONTHS[prev] : null;
+                const somaUF = (u, ks, m) => ks.reduce((s, k) => s + (((GU[u] || {})[k] || {})[m] || 0), 0);
+                const linhas = ufs.map(u => {
+                    const merc = v.bars.reduce((s, [, ks]) => s + somaUF(u, ks, mkc), 0), lid = somaUF(u, v.bars[0][1], mkc);
+                    const mercP = mp ? v.bars.reduce((s, [, ks]) => s + somaUF(u, ks, mp), 0) : 0, lidP = mp ? somaUF(u, v.bars[0][1], mp) : 0;
+                    return {u, merc, lid, sh: merc ? lid / merc : NaN, shP: mercP ? lidP / mercP : NaN};
+                }).filter(o => o.merc).sort((a, b) => b.merc - a.merc);
+                document.getElementById('rk-t').textContent = `${v.sh} por estado · ${lab(mkc)}`;
+                document.getElementById('tbuf').innerHTML = `<tr><th>Estado</th><th>Mercado</th><th>${h.nm}</th><th>${v.sh}</th><th>${mp ? 'vs ' + lab(mp) : ''}</th></tr>` +
+                    linhas.map(o => `<tr data-uf="${o.u}" style="cursor:pointer${o.u === UF ? ';background:rgba(91,140,255,.15)' : ''}"><td><b>${o.u}</b></td><td>${fmt(o.merc)}</td><td>${fmt(o.lid)}</td><td><b>${pct(o.sh)}</b></td><td>${isFinite(o.sh) && isFinite(o.shP) ? dp(o.sh, o.shP) : '<span class="nt">—</span>'}</td></tr>`).join('');
+            }
         }
         // tabs e botões
         const tabs = document.getElementById('tabs');
@@ -751,12 +798,17 @@
         document.querySelectorAll('[data-r]').forEach(b => b.onclick = () => {range = b.dataset.r; document.querySelectorAll('[data-r]').forEach(x => x.classList.toggle('on', x == b)); render()});
         document.getElementById('stk').onclick = e => {stacked = !stacked; e.target.classList.toggle('on', stacked); render()};
         document.getElementById('parc').onclick = e => {partial = !partial; e.target.classList.toggle('on', partial); render()};
+        document.getElementById('uf').onchange = e => {
+            const antes = UF; UF = e.target.value;
+            try {load(BASE); render();} catch (x) {alert('⚠ ' + x); UF = antes; e.target.value = antes; load(BASE); render();}
+        };
         // leitura do arquivo
         const drop = document.getElementById('drop'), err = document.getElementById('err'), info = document.getElementById('info');
         const fmtData = t => new Date(t).toLocaleString('pt-BR', {day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit'});
         function showApp(meta) {
             err.textContent = ''; drop.style.display = 'none'; document.getElementById('loading').style.display = 'none'; document.getElementById('app').style.display = 'block';
             ['atualizar', 'exportar', 'apagar'].forEach(id => document.getElementById(id).style.display = 'inline-block');
+            atualizarUFs(); load(BASE);
             if (meta) info.textContent += ` · atualizada em ${fmtData(meta.updated)}`;
             render();
         }
@@ -764,14 +816,17 @@
         function lerPlanilha(buf) {
             const wb = XLSX.read(new Uint8Array(buf), {type: 'array', cellDates: false});
             let names = wb.SheetNames; const pref = names.find(n => N(n) === 'export'); if (pref) names = [pref, ...names.filter(n => n !== pref)];
-            let last = ''; for (const n of names) {
-                try {const r = parse(XLSX.utils.sheet_to_json(wb.Sheets[n], {header: 1, raw: true, defval: ''})); load(r.recs); return r;} catch (x) {last = x}
-            }
+            let last = ''; const ufAntes = UF; UF = ''; // valida o arquivo sem filtro de estado
+            try {
+                for (const n of names) {
+                    try {const r = parse(XLSX.utils.sheet_to_json(wb.Sheets[n], {header: 1, raw: true, defval: ''})); load(r.recs); return r;} catch (x) {last = x}
+                }
+            } finally {UF = ufAntes;}
             throw last;
         }
         // ===== BASE DO SITE: arquivo base.xlsx (ou base.csv) guardado no GitHub, ao lado deste index.html =====
-        async function baseDoSite() {
-            for (const nome of ['base.xlsx', 'base.csv']) {
+        async function baseDoSite(arqs) {
+            for (const nome of arqs) {
                 try {
                     const r = await fetch(nome + '?v=' + Date.now(), {cache: 'no-store'});
                     if (!r.ok) continue;
@@ -784,15 +839,20 @@
         }
         function readFile(f) {
             const msg = t => {if (BASE) info.textContent = t; else err.textContent = t;};
+            const fk = F; // aba (base) que recebeu o arquivo
             msg('Lendo ' + f.name + '...'); const fr = new FileReader(); fr.onload = async e => {
                 try {
                     const got = lerPlanilha(e.target.result);
+                    const temUF = got.recs.some(r => r[6]);
+                    if (fk === 'uf' && !temUF) throw 'Esta base não tem a coluna Estado. Nesta aba envie a base de prescrições por estado.';
+                    if (fk === 'nac' && temUF) throw 'Esta é a base por estado. Envie ela na aba "Prescrições por estado"; aqui fica a base geral.';
                     // junta com a base salva: meses do arquivo novo substituem os antigos
-                    const merged = (BASE || []).filter(r => !got.months.has(r[0])).concat(got.recs);
-                    load(merged); BASE = merged;
+                    const merged = (FONTES[fk].recs || []).filter(r => !got.months.has(r[0])).concat(got.recs);
                     const meta = {updated: Date.now(), file: f.name};
-                    try {await DB.set('base', {recs: merged, ...meta});} catch (x) {console.warn(x); alert('Os dados foram carregados, mas não consegui salvar no navegador. Na próxima vez será preciso enviar de novo.');}
-                    META = meta; showApp(meta);
+                    Object.assign(FONTES[fk], {recs: merged, meta, pronto: true});
+                    try {await DB.set(FONTES[fk].key, {recs: merged, ...meta});} catch (x) {console.warn(x); alert('Os dados foram carregados, mas não consegui salvar no navegador. Na próxima vez será preciso enviar de novo.');}
+                    if (F !== fk) return; // usuário mudou de aba enquanto lia
+                    BASE = merged; META = meta; load(BASE); showApp(meta);
                 } catch (x) {
                     if (BASE) {alert('⚠ ' + x); try {load(BASE); render();} catch (_) {} } else err.textContent = '⚠ ' + x;
                 }
@@ -802,8 +862,9 @@
         document.getElementById('atualizar').onclick = () => document.getElementById('file').click();
         document.getElementById('apagar').onclick = async () => {
             if (!confirm('Apagar a base salva neste navegador? Depois será preciso enviar o arquivo de novo.')) return;
-            try {await DB.del('base');} catch (x) {}
-            BASE = null; document.getElementById('app').style.display = 'none'; drop.style.display = 'block';
+            try {await DB.del(FONTES[F].key);} catch (x) {}
+            Object.assign(FONTES[F], {recs: null, meta: null});
+            BASE = null; META = null; document.getElementById('app').style.display = 'none'; drop.style.display = 'block';
             ['atualizar', 'exportar', 'apagar'].forEach(id => document.getElementById(id).style.display = 'none');
             info.textContent = 'Nenhuma base carregada';
         };
@@ -811,7 +872,10 @@
         let META = null;
         document.getElementById('exportar').onclick = () => {
             if (!BASE) return;
-            const data = {recs: BASE, updated: (META && META.updated) || Date.now(), file: (META && META.file) || ''};
+            FONTES[F].recs = BASE; FONTES[F].meta = META;
+            // embute as duas bases (geral e por estado), as que estiverem carregadas
+            const pac = o => o.recs ? {recs: o.recs, updated: (o.meta && o.meta.updated) || Date.now(), file: (o.meta && o.meta.file) || ''} : null;
+            const data = {...(pac(FONTES.nac) || {}), estado: pac(FONTES.uf)};
             const json = JSON.stringify(data).replace(/</g, '\\u003c');
             const html = SRC.replace('</head>', `<script id="base-embutida" type="application/json">${json}<\/script>\n</head>`);
             const ult = Math.max(...BASE.map(r => r[0]));
@@ -822,22 +886,46 @@
         };
         // abre a base: usa a mais recente entre a salva no navegador e a embutida no arquivo
         let EMB = null; try {const el = document.getElementById('base-embutida'); if (el) EMB = JSON.parse(el.textContent);} catch (x) {console.warn(x);}
+        // ===== DUAS BASES: geral (aba Análise de prescrições) e por estado (aba Prescrições por estado) =====
+        const FONTES = {
+            nac: {key: 'base', arqs: ['base.xlsx', 'base.csv'], emb: () => EMB, recs: null, meta: null, pronto: false, carregando: null},
+            uf: {key: 'base-estado', arqs: ['base_estado.xlsx', 'base_estado.csv'], emb: () => EMB && EMB.estado, recs: null, meta: null, pronto: false, carregando: null}
+        };
+        let F = 'nac';
         // abre com a mais recente entre: base do site (GitHub), base salva neste navegador e base embutida
-        info.textContent = 'Carregando base...';
-        Promise.all([
-            DB.get('base').catch(x => {console.warn('Base salva indisponível:', x); return null;}),
-            baseDoSite()
-        ]).then(([b, site]) => {
-            const ok = o => o && o.recs && o.recs.length;
-            let use = null;
-            for (const o of [b, EMB, site]) if (ok(o) && (!use || (o.updated || 0) > (use.updated || 0))) use = o;
-            if (!use) {semBase(); return;}
-            try {BASE = use.recs; META = use; load(BASE); showApp(use);}
-            catch (x) {console.warn(x); semBase();}
-        }).catch(x => {console.warn(x); semBase();});
+        function carregarFonte(fk) {
+            const fo = FONTES[fk];
+            return fo.carregando = fo.carregando || Promise.all([
+                DB.get(fo.key).catch(x => {console.warn('Base salva indisponível:', x); return null;}),
+                baseDoSite(fo.arqs)
+            ]).then(([b, site]) => {
+                const ok = o => o && o.recs && o.recs.length;
+                let use = null;
+                for (const o of [b, fo.emb(), site]) if (ok(o) && (!use || (o.updated || 0) > (use.updated || 0))) use = o;
+                if (use) {fo.recs = use.recs; fo.meta = use;}
+            }).catch(x => console.warn(x)).finally(() => {fo.pronto = true;});
+        }
+        function trocarFonte(fk) {
+            if (BASE !== null) {FONTES[F].recs = BASE; FONTES[F].meta = META;}
+            F = fk; BASE = null; META = null;
+            const uf = fk === 'uf';
+            document.getElementById('aviso-uf').style.display = uf ? 'block' : 'none';
+            document.getElementById('drop-tit').textContent = uf ? '📂 Arraste aqui a base de prescrições POR ESTADO' : '📂 Arraste aqui a base de prescrições';
+            const abrir = () => {
+                if (F !== fk) return;
+                const fo = FONTES[fk]; BASE = fo.recs; META = fo.meta;
+                if (!BASE) {semBase(); return;}
+                try {load(BASE); showApp(META);} catch (x) {console.warn(x); semBase();}
+            };
+            if (FONTES[fk].pronto) {abrir(); return;}
+            document.getElementById('app').style.display = 'none'; drop.style.display = 'none'; err.textContent = '';
+            document.getElementById('loading').style.display = 'block'; info.textContent = 'Carregando base...';
+            carregarFonte(fk).then(abrir);
+        }
         // nada para abrir: tira a tela de carregamento e mostra a de enviar arquivo
         function semBase() {
-            document.getElementById('loading').style.display = 'none'; drop.style.display = 'block';
+            document.getElementById('loading').style.display = 'none'; document.getElementById('app').style.display = 'none'; drop.style.display = 'block';
+            ['atualizar', 'exportar', 'apagar'].forEach(id => document.getElementById(id).style.display = 'none');
             info.textContent = 'Nenhuma base carregada';
         }
         // ===== EVOLUÇÃO DE VISITAS =====
@@ -974,20 +1062,29 @@
         renderVisitas();
         // ===== PÁGINAS (Análise de prescrições / Evolução de visitas) =====
         const PAGES = {
-            prescricoes: {t: 'Análise de <span>Prescrições</span>', s: 'Trade Marketing · Pet — lê a base baixada da plataforma e aplica as regras do MAPA PRODUTOS', actions: true},
+            prescricoes: {t: 'Análise de <span>Prescrições</span>', s: 'Trade Marketing · Pet — lê a base baixada da plataforma e aplica as regras do MAPA PRODUTOS', actions: true, fonte: 'nac'},
+            estado: {t: 'Prescrições por <span>Estado</span>', s: 'Trade Marketing · Pet — base por estado da plataforma, só para análise (não soma com a base geral)', actions: true, fonte: 'uf', div: 'prescricoes'},
             propagandista: {t: 'Evolução de <span>Visitas</span>', s: 'Trade Marketing · Pet — visitas e produtividade da equipe de propaganda', actions: false}
         };
         function abrirPagina(pg) {
             if (!PAGES[pg]) pg = 'prescricoes';
-            document.querySelectorAll('.pg').forEach(el => el.style.display = el.id === 'pg-' + pg ? 'block' : 'none');
+            const div = PAGES[pg].div || pg;
+            document.querySelectorAll('.pg').forEach(el => el.style.display = el.id === 'pg-' + div ? 'block' : 'none');
             document.querySelectorAll('.page').forEach(b => b.classList.toggle('on', b.dataset.pg === pg));
             document.getElementById('htit').innerHTML = PAGES[pg].t; document.getElementById('hsub').textContent = PAGES[pg].s;
             document.getElementById('presc-actions').style.display = PAGES[pg].actions ? '' : 'none';
             // atualiza o link (#pagina); em visualizadores que bloqueiam isso (ex.: prévia do Claude), apenas ignora
             try {if (location.hash !== '#' + pg) history.replaceState(null, '', '#' + pg);} catch (x) {}
             // redesenha os gráficos da página aberta (gráfico criado escondido fica sem tamanho)
-            if (pg === 'propagandista') renderVisitas(); else if (BASE) render();
+            if (pg === 'propagandista') renderVisitas();
+            else if (PAGES[pg].fonte !== F || !FONTES[F].pronto) trocarFonte(PAGES[pg].fonte);
+            else if (BASE) render();
         }
+        // clicar num estado do ranking filtra o painel por ele (clicar de novo volta para todos)
+        document.getElementById('tbuf').onclick = e => {
+            const tr = e.target.closest('tr[data-uf]'); if (!tr) return;
+            const sel = document.getElementById('uf'); sel.value = tr.dataset.uf === UF ? '' : tr.dataset.uf; sel.onchange({target: sel});
+        };
         document.querySelectorAll('.page').forEach(b => b.onclick = () => abrirPagina(b.dataset.pg));
         window.addEventListener('hashchange', () => abrirPagina(location.hash.slice(1)));
         abrirPagina(location.hash.slice(1));
