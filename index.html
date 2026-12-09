@@ -383,6 +383,9 @@
             color: var(--bad)
         }
 
+        .periodo {display: inline-flex; align-items: center; gap: 6px; margin-left: 6px; color: #8b96b8; font-size: 13px}
+        .periodo select {background: #121a33; color: #e8ecf8; border: 1px solid rgba(232, 236, 248, .25); border-radius: 8px; padding: 5px 8px; font: inherit}
+
         @media(max-width:900px) {
             .kpis {
                 grid-template-columns: repeat(2, 1fr)
@@ -452,6 +455,7 @@
                     </div>
                     <div><button class="pill on" data-r="all">Tudo</button> <button class="pill" data-r="12">12
                             meses</button> <button class="pill" data-r="6">6 meses</button>
+                        <span class="periodo">De <select id="de"></select> Até <select id="ate"></select></span>
                         <button class="pill" id="stk">Empilhado</button> <button class="pill" id="parc">Último mês
                             parcial</button>
                     </div>
@@ -582,7 +586,7 @@
         // % inteiro: decimal de 5 para cima arredonda para cima, até 4 para baixo (o toFixed(6) evita erro de conta tipo 28,4999999)
         const pct0 = n => isFinite(n) ? Math.round(+(n * 100).toFixed(6)) + '%' : '—';
         Chart.defaults.color = '#8b96b8'; Chart.defaults.font.family = 'Inter'; Chart.defaults.borderColor = 'rgba(36,48,85,.6)';
-        let MONTHS = [], G = {}, GU = {}, ITENS = {}, cur = 0, range = 'all', stacked = false, partial = false, chart, donut;
+        let MONTHS = [], G = {}, GU = {}, ITENS = {}, cur = 0, range = 'all', stacked = false, partialOn = false, chart, donut, DE = null, ATE = null;
         function toMonth(v) {
             if (v instanceof Date) return v.getFullYear() * 100 + v.getMonth() + 1;
             if (typeof v === "number") {const d = new Date(Math.round((v - 25569) * 864e5)); return d.getUTCFullYear() * 100 + d.getUTCMonth() + 1;}
@@ -654,9 +658,9 @@
             if (!used) throw fUF ? `Nenhuma prescrição desses produtos em ${fUF}.` : "Li o arquivo, mas nenhum produto bateu com as regras. Confira se é a base de prescrições certa.";
             const arr = [...ms].sort(); const a = arr[0], b = arr[arr.length - 1]; MONTHS = [];
             for (let k = a; k <= b; k = (k % 100 === 12 ? (Math.floor(k / 100) + 1) * 100 + 1 : k + 1))MONTHS.push(k);
-            const now = new Date(), nk = now.getFullYear() * 100 + now.getMonth() + 1; partial = (b >= nk);
-            document.getElementById('parc').classList.toggle('on', partial);
-            document.getElementById('info').textContent = `Base: ${lab(a)} a ${lab(b)}` + (partial ? ` · ${lab(b)} parcial` : "") + (fUF ? ` · ${fUF}` : "");
+            const now = new Date(), nk = now.getFullYear() * 100 + now.getMonth() + 1; partialOn = (b >= nk);
+            document.getElementById('parc').classList.toggle('on', partialOn);
+            document.getElementById('info').textContent = `Base: ${lab(a)} a ${lab(b)}` + (partialOn ? ` · ${lab(b)} parcial` : "") + (fUF ? ` · ${fUF}` : "");
         }
         // ===== FILTRO DE ESTADO (aparece só quando a base tem a coluna UF/Estado) =====
         let UF = '';
@@ -704,16 +708,24 @@
             }
         };
         function render() {
-            const v = V[cur], n = MONTHS.length, st = range == 'all' ? 0 : Math.max(0, n - +range), last = n - 1;
+            const v = V[cur], n = MONTHS.length;
+            // período: botões (Tudo / 12 / 6 meses) ou campos De/Até; "last" = último mês do período
+            let st = range == 'all' || range == 'custom' ? 0 : Math.max(0, n - +range), last = n - 1;
+            if (range == 'custom') {
+                const i0 = MONTHS.indexOf(DE), i1 = MONTHS.indexOf(ATE);
+                if (i0 >= 0) st = i0; if (i1 >= 0) last = i1; if (st > last) [st, last] = [last, st];
+            }
+            DE = MONTHS[st]; ATE = MONTHS[last]; preencherPeriodo();
+            const partial = partialOn && last === n - 1; // mês parcial só conta se o período vai até o fim da base
             const bars = v.bars.map(([nm, ks]) => ({nm, ks, d: ser(ks)})); const tot = i => bars.reduce((s, b) => s + b.d[i], 0);
             const share = MONTHS.map((_, i) => tot(i) ? bars[0].d[i] / tot(i) : null);
-            const L = MONTHS.slice(st).map(lab);
-            document.getElementById('t').textContent = v.t; document.getElementById('s').textContent = v.s + (partial ? ` · ${lab(MONTHS[last])} parcial (barra clara)` : '');
+            const L = MONTHS.slice(st, last + 1).map(lab);
+            document.getElementById('t').textContent = v.t; document.getElementById('s').textContent = v.s + ` · ${lab(MONTHS[st])} a ${lab(MONTHS[last])}` + (partial ? ` · ${lab(MONTHS[last])} parcial (barra clara)` : '');
             const ds = bars.map((b, i) => ({
-                type: 'bar', label: b.nm, data: b.d.slice(st), yAxisID: 'y', order: 2, borderRadius: 5, maxBarThickness: 28,
-                backgroundColor: b.d.slice(st).map((_, j) => partial && st + j == last ? hexA(PAL[i], .35) : hexA(PAL[i], .9))
+                type: 'bar', label: b.nm, data: b.d.slice(st, last + 1), yAxisID: 'y', order: 2, borderRadius: 5, maxBarThickness: 28,
+                backgroundColor: b.d.slice(st, last + 1).map((_, j) => partial && st + j == last ? hexA(PAL[i], .35) : hexA(PAL[i], .9))
             }));
-            ds.push({type: 'line', label: v.sh, data: share.slice(st), yAxisID: 'y2', order: 1, borderColor: '#e8ecf8', backgroundColor: 'rgba(232,236,248,.08)', fill: true, tension: .35, borderWidth: 3, pointRadius: 3, pointBackgroundColor: '#0b1020', pointBorderColor: '#e8ecf8'});
+            ds.push({type: 'line', label: v.sh, data: share.slice(st, last + 1), yAxisID: 'y2', order: 1, borderColor: '#e8ecf8', backgroundColor: 'rgba(232,236,248,.08)', fill: true, tension: .35, borderWidth: 3, pointRadius: 3, pointBackgroundColor: '#0b1020', pointBorderColor: '#e8ecf8'});
             chart && chart.destroy();
             chart = new Chart(document.getElementById('c'), {
                 data: {labels: L, datasets: ds}, plugins: [shareLabels], options: {
@@ -796,8 +808,17 @@
         const tabs = document.getElementById('tabs');
         V.forEach((v, i) => {const b = document.createElement('button'); b.className = 'tab' + (i ? '' : ' on'); b.textContent = v.t; b.onclick = () => {cur = i; document.querySelectorAll('.tab').forEach((x, j) => x.classList.toggle('on', j == i)); render()}; tabs.appendChild(b)});
         document.querySelectorAll('[data-r]').forEach(b => b.onclick = () => {range = b.dataset.r; document.querySelectorAll('[data-r]').forEach(x => x.classList.toggle('on', x == b)); render()});
+        // período De/Até: lista os meses da base aberta e mostra o período em uso
+        function preencherPeriodo() {
+            const op = sel => MONTHS.map(m => `<option value="${m}"${m === sel ? ' selected' : ''}>${lab(m)}</option>`).join('');
+            document.getElementById('de').innerHTML = op(DE); document.getElementById('ate').innerHTML = op(ATE);
+        }
+        ['de', 'ate'].forEach(id => document.getElementById(id).onchange = () => {
+            DE = +document.getElementById('de').value; ATE = +document.getElementById('ate').value; range = 'custom';
+            document.querySelectorAll('[data-r]').forEach(x => x.classList.remove('on')); render();
+        });
         document.getElementById('stk').onclick = e => {stacked = !stacked; e.target.classList.toggle('on', stacked); render()};
-        document.getElementById('parc').onclick = e => {partial = !partial; e.target.classList.toggle('on', partial); render()};
+        document.getElementById('parc').onclick = e => {partialOn = !partialOn; e.target.classList.toggle('on', partialOn); render()};
         document.getElementById('uf').onchange = e => {
             const antes = UF; UF = e.target.value;
             try {load(BASE); render();} catch (x) {alert('⚠ ' + x); UF = antes; e.target.value = antes; load(BASE); render();}
