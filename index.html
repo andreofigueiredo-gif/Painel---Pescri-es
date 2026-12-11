@@ -443,6 +443,54 @@
             .av-wrap {grid-template-columns: 1fr}
             .av-niv, .av-row {height: auto; min-height: 70px}
         }
+        /* ===== CELULAR ===== */
+        .rolar {position: relative}
+        .dica {display: none; color: var(--mut); font-size: 11px; text-align: center; margin-top: 4px}
+        @media(max-width:600px) {
+            body {overflow-x: hidden}
+            .wrap {padding: 14px 12px 30px}
+            header {margin-bottom: 14px; gap: 10px}
+            h1 {font-size: 20px}
+            .sub {font-size: 12px}
+            #presc-actions {display: flex; flex-wrap: wrap; gap: 6px}
+            .pages {overflow-x: auto; scrollbar-width: none; margin: 0 -12px 14px; padding: 0 12px}
+            .pages::-webkit-scrollbar {display: none}
+            .page {flex: 0 0 auto; white-space: nowrap; font-size: 13px; padding: 10px 12px}
+            .tabs {width: 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none}
+            .tabs::-webkit-scrollbar {display: none}
+            .tab {flex: 0 0 auto; white-space: nowrap; font-size: 13px; padding: 8px 12px}
+            .kpis {gap: 8px; margin-bottom: 12px}
+            .kpi, .card {padding: 12px; border-radius: 14px}
+            .kpi .l {font-size: 10px; letter-spacing: .4px}
+            .kpi .v {font-size: 19px; margin-top: 4px}
+            .kpi .d {font-size: 11.5px}
+            .ch h2 {font-size: 16px}
+            .ch p {font-size: 12px}
+            .pill {padding: 7px 10px; margin-bottom: 4px}
+            .periodo {margin: 4px 0 0; flex-wrap: wrap}
+            /* gráficos com muitos meses: rolam para o lado, abrindo no mês mais recente */
+            .rolar {overflow-x: auto; -webkit-overflow-scrolling: touch}
+            .box {height: 320px}
+            .dica {display: block}
+            table {display: block; overflow-x: auto; white-space: nowrap; font-size: 12px}
+            th, td {padding: 7px 6px}
+            select, input {font-size: 16px !important} /* evita o zoom automático do iPhone */
+            .vform label {flex: 1 1 45%}
+            .vform input {width: 100%}
+            .av-pir {max-width: 340px; width: 100%; margin: 0 auto 10px}
+            .av-niv, .av-row {min-height: 64px}
+            .av-niv {font-size: 15px}
+            .av-row {gap: 10px; padding: 8px 6px}
+            .av-row.hov, .av-row:hover {transform: none}
+            .av-num {min-width: 52px}
+            .av-num b {width: 42px; height: 42px; font-size: 18px}
+            .av-row h3 {font-size: 14px}
+            .av-row ul {font-size: 12px}
+            .av-tot div {padding: 10px 16px; font-size: 14px; gap: 10px}
+            .av-tot b {font-size: 20px}
+            .av-lista {grid-template-columns: 1fr}
+            .av-pess:hover {transform: none}
+        }
     </style>
 </head>
 
@@ -497,7 +545,7 @@
                             parcial</button>
                     </div>
                 </div>
-                <div class="box"><canvas id="c"></canvas></div>
+                <div class="rolar"><div class="box"><canvas id="c"></canvas></div></div><p class="dica">↔ arraste o gráfico para ver os outros meses</p>
             </section>
             <section class="grid2">
                 <div class="card">
@@ -552,7 +600,7 @@
                 <div><button class="pill on" data-or="all">Tudo</button> <button class="pill" data-or="12">12 meses</button> <button class="pill" data-or="6">6 meses</button></div>
             </div>
             <div class="kpis" id="okpis" style="margin-top:6px"></div>
-            <div class="box"><canvas id="oc"></canvas></div>
+            <div class="rolar"><div class="box"><canvas id="oc"></canvas></div></div><p class="dica">↔ arraste o gráfico para ver os outros meses</p>
             <p class="vnote" id="onote" style="margin-top:10px"></p>
         </section>
         </div>
@@ -567,7 +615,7 @@
                 <div><button class="pill on" data-vr="all">Tudo</button> <button class="pill" data-vr="12">12 meses</button> <button class="pill" data-vr="6">6 meses</button></div>
             </div>
             <div class="kpis" id="vkpis" style="margin-top:6px"></div>
-            <div class="box"><canvas id="vc"></canvas></div>
+            <div class="rolar"><div class="box"><canvas id="vc"></canvas></div></div><p class="dica">↔ arraste o gráfico para ver os outros meses</p>
             <details id="vedit">
                 <summary>✏️ Lançar / editar meses</summary>
                 <form id="vform" class="vform">
@@ -658,6 +706,22 @@
         // % inteiro: decimal de 5 para cima arredonda para cima, até 4 para baixo (o toFixed(6) evita erro de conta tipo 28,4999999)
         const pct0 = n => isFinite(n) ? Math.round(+(n * 100).toFixed(6)) + '%' : '—';
         Chart.defaults.color = '#8b96b8'; Chart.defaults.font.family = 'Inter'; Chart.defaults.borderColor = 'rgba(36,48,85,.6)';
+        // celular: o gráfico ganha largura pelo número de meses e rola para o lado, abrindo no mês mais recente
+        const CEL = matchMedia('(max-width:600px)');
+        if (CEL.matches) Chart.defaults.font.size = 11;
+        function larguraGrafico(id, n) {
+            const box = document.getElementById(id).parentElement, r = box.parentElement;
+            box.dataset.n = n;
+            box.style.width = CEL.matches ? Math.max(r.clientWidth, n * 56) + 'px' : '';
+            if (CEL.matches) requestAnimationFrame(() => r.scrollLeft = r.scrollWidth);
+        }
+        CEL.addEventListener('change', () => {
+            Chart.defaults.font.size = CEL.matches ? 11 : 12;
+            ['c', 'oc', 'vc'].forEach(id => {const b = document.getElementById(id).parentElement; if (b.dataset.n) larguraGrafico(id, +b.dataset.n);});
+            if (typeof donut !== 'undefined' && donut) {donut.options.plugins.legend.position = CEL.matches ? 'bottom' : 'right'; donut.update();}
+        });
+        // ao trocar de aba o gráfico estava escondido: volta a rolagem para o mês mais recente
+        document.addEventListener('click', e => {if (e.target.closest('.page') && CEL.matches) setTimeout(() => document.querySelectorAll('.rolar').forEach(r => r.scrollLeft = r.scrollWidth), 50);});
         let MONTHS = [], G = {}, GU = {}, ITENS = {}, cur = 0, range = 'all', stacked = false, partialOn = false, chart, donut, DE = null, ATE = null;
         function toMonth(v) {
             if (v instanceof Date) return v.getFullYear() * 100 + v.getMonth() + 1;
@@ -799,6 +863,7 @@
             }));
             ds.push({type: 'line', label: v.sh, data: share.slice(st, last + 1), yAxisID: 'y2', order: 1, borderColor: '#e8ecf8', backgroundColor: 'rgba(232,236,248,.08)', fill: true, tension: .35, borderWidth: 3, pointRadius: 3, pointBackgroundColor: '#0b1020', pointBorderColor: '#e8ecf8'});
             chart && chart.destroy();
+            larguraGrafico('c', L.length);
             chart = new Chart(document.getElementById('c'), {
                 data: {labels: L, datasets: ds}, plugins: [shareLabels], options: {
                     layout: {padding: {top: 18}},
@@ -836,7 +901,7 @@
                 plugins: [donutLabels],
                 options: {
                     maintainAspectRatio: false, cutout: '68%', plugins: {
-                        legend: {position: 'right', labels: {usePointStyle: true, color: '#c9d1ec'}},
+                        legend: {position: CEL.matches ? 'bottom' : 'right', labels: {usePointStyle: true, color: '#c9d1ec', boxWidth: 8}},
                         tooltip: {
                             padding: 12, bodySpacing: 3, titleFont: {weight: '700'},
                             callbacks: {
@@ -1106,6 +1171,7 @@
                 K(`Visitas · vs ano anterior`, y ? fmt(u.v - y.v) : '—', y ? dl(u.v, y.v) + ' vs ' + lab(y.k) : 'sem histórico');
             // gráfico
             vChart && vChart.destroy();
+            larguraGrafico('vc', d.length);
             vChart = new Chart(document.getElementById('vc'), {
                 data: {
                     labels: d.map(o => lab(o.k)), datasets: [
@@ -1271,6 +1337,7 @@
                 segment: {borderDash: c => c.p1DataIndex === iParc ? [6, 6] : undefined}
             });
             const iLin = ds.length - 1;
+            larguraGrafico('oc', d.length);
             oChart = new Chart(document.getElementById('oc'), {
                 data: {labels: d.map(o => lab(o.k)), datasets: ds},
                 plugins: [{
