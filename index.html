@@ -1109,24 +1109,34 @@
             const geral = FONTES.nac.recs; if (!geral || !geral.length) return null;
             const ids = new Set(ORGA_IDS);
             (FONTES.uf.recs || []).forEach(r => {if (N(r[4]) === 'organnact') ids.add(idTxt(r[1]));});
-            const porProd = {}, ms = new Set();
+            const porProd = {}, nome = {}, ms = new Set();
             for (const [mk, id, raw, , , v] of geral) {
-                ms.add(mk); const i = idTxt(id); if (!ids.has(i) || isPet(N(raw))) continue;
+                ms.add(mk); const i = idTxt(id), p = N(raw); if (!ids.has(i) || isPet(p)) continue;
+                // Promun Defense Boost (Dog, Cat, Sensitive, Derme...) vira um grupo só: PDB
+                nome[i] = nome[i] || (p.startsWith('promun defense boost') ? ORGA_PDB : String(raw).trim());
                 const key = i + '|' + mk; porProd[key] = Math.max(porProd[key] || 0, v);
             }
-            const tot = {}; for (const [key, v] of Object.entries(porProd)) {const mk = +key.split('|')[1]; tot[mk] = (tot[mk] || 0) + v;}
+            const tot = {}, grp = {};
+            for (const [key, v] of Object.entries(porProd)) {
+                const [i, m] = key.split('|'), mk = +m; tot[mk] = (tot[mk] || 0) + v;
+                const g = (grp[nome[i]] = grp[nome[i]] || {}); g[mk] = (g[mk] || 0) + v;
+            }
             const arr = [...ms].sort((a, b) => a - b), meses = [];
             for (let k = arr[0]; k <= arr[arr.length - 1]; k = (k % 100 === 12 ? (Math.floor(k / 100) + 1) * 100 + 1 : k + 1)) meses.push(k);
-            return meses.map(k => ({k, v: tot[k] || 0}));
+            return {all: meses.map(k => ({k, v: tot[k] || 0})), grp};
         }
+        const ORGA_PDB = 'PDB (Dog + Cat)';
         function renderOrga() {
-            const all = orgaSerie(), note = document.getElementById('onote');
+            const serie = orgaSerie(), note = document.getElementById('onote');
             oChart && oChart.destroy(); oChart = null;
-            if (!all) {
+            if (!serie) {
                 document.getElementById('okpis').innerHTML = '';
                 note.textContent = 'Nenhuma base geral carregada. Envie a base na aba "Análise de prescrições".'; return;
             }
-            const n = all.length, d = oRange === 'all' ? all : all.slice(Math.max(0, n - +oRange));
+            const all = serie.all, n = all.length, d = oRange === 'all' ? all : all.slice(Math.max(0, n - +oRange));
+            // barras: os 3 produtos mais prescritos no período mostrado (fixos em todos os meses do gráfico)
+            const top3 = Object.entries(serie.grp).map(([nm, o]) => [nm, d.reduce((s, x) => s + (o[x.k] || 0), 0)])
+                .sort((a, b) => b[1] - a[1]).slice(0, 3).map(([nm]) => nm);
             const nk = (() => {const t = new Date(); return t.getFullYear() * 100 + t.getMonth() + 1;})();
             const parcial = all[n - 1].k >= nk; // último mês ainda em andamento
             const ci = parcial ? n - 2 : n - 1, u = all[ci], a = all[ci - 1], y = u && all.find(o => o.k === u.k - 100);
@@ -1139,24 +1149,31 @@
                 K(`${lab(u.k)} · vs ano anterior`, y ? fmt(u.v - y.v) : '—', y ? dl(u.v, y.v) + ' vs ' + lab(y.k) : 'sem histórico') +
                 K(`Últimos 12 meses`, fmt(soma(ult12)), ant12.length === 12 ? dl(soma(ult12), soma(ant12)) + ' vs 12 meses ant.' : '<span class="nt">menos de 24 meses na base</span>') +
                 K(`Média mensal · 12 meses`, fmt(soma(ult12) / ult12.length), `<span class="nt">${lab(ult12[0].k)} a ${lab(u.k)}</span>`);
-            document.getElementById('os').textContent = `Total de prescrições de todos os produtos Organnact, por mês · ${lab(d[0].k)} a ${lab(d[d.length - 1].k)}` + (parcial ? ` · ${lab(all[n - 1].k)} parcial (tracejado)` : '');
-            note.textContent = 'Base geral · cada produto conta 1x por mês, mesmo aparecendo em várias subcategorias · Stick/Sticks/Snacks não contam.';
+            document.getElementById('os').textContent = `Total Organnact (linha) e os 3 produtos mais prescritos no período (barras) · ${lab(d[0].k)} a ${lab(d[d.length - 1].k)}` + (parcial ? ` · ${lab(all[n - 1].k)} parcial (barra clara e linha tracejada)` : '');
+            note.textContent = 'Base geral · PDB = todos os Promun Defense Boost (Dog, Cat, Sensitive, Derme) · o top 3 é do período selecionado e muda junto com Tudo / 12 / 6 meses · cada produto conta 1x por mês, mesmo aparecendo em várias subcategorias · Stick/Sticks/Snacks não contam.';
             const iParc = parcial ? d.length - 1 : -1;
+            const ds = top3.map((nm, i) => ({
+                type: 'bar', label: nm, data: d.map(o => serie.grp[nm][o.k] || 0), yAxisID: 'y', order: 2, borderRadius: 5, maxBarThickness: 28,
+                backgroundColor: d.map((_, j) => hexA(PAL[i], j === iParc ? .35 : .9))
+            }));
+            // total como linha, no estilo da linha de share dos outros gráficos (eixo da direita)
+            ds.push({
+                type: 'line', label: 'Total Organnact', data: d.map(o => o.v), yAxisID: 'y2', order: 1, borderColor: '#e8ecf8', backgroundColor: 'rgba(232,236,248,.08)', fill: true, tension: .35, borderWidth: 3,
+                pointRadius: 3, pointBackgroundColor: '#0b1020', pointBorderColor: '#e8ecf8',
+                segment: {borderDash: c => c.p1DataIndex === iParc ? [6, 6] : undefined}
+            });
+            const iLin = ds.length - 1;
             oChart = new Chart(document.getElementById('oc'), {
-                type: 'line',
-                data: {labels: d.map(o => lab(o.k)), datasets: [{
-                    label: 'Prescrições Organnact', data: d.map(o => o.v), borderColor: '#2fd4a3', backgroundColor: 'rgba(47,212,163,.10)', fill: true, tension: .35, borderWidth: 3,
-                    pointRadius: 4, pointBackgroundColor: '#0b1020', pointBorderColor: '#2fd4a3',
-                    segment: {borderDash: c => c.p1DataIndex === iParc ? [6, 6] : undefined}
-                }]},
+                data: {labels: d.map(o => lab(o.k)), datasets: ds},
                 plugins: [{
-                    id: 'orgaLabels',
+                    id: 'orgaLabels', // escreve o total em cada ponto da linha
                     afterDatasetsDraw(ch) {
-                        const ctx = ch.ctx, meta = ch.getDatasetMeta(0); ctx.save(); ctx.font = '600 11px Inter'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                        const meta = ch.getDatasetMeta(iLin); if (meta.hidden) return;
+                        const ctx = ch.ctx; ctx.save(); ctx.font = '600 11px Inter'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
                         meta.data.forEach((pt, i) => {
                             const txt = fmt(d[i].v), w = ctx.measureText(txt).width + 10, h = 18;
                             let yy = pt.y - 16; if (yy - h / 2 < ch.chartArea.top) yy = pt.y + 16;
-                            ctx.fillStyle = 'rgba(11,16,32,.85)'; ctx.strokeStyle = 'rgba(47,212,163,.6)'; ctx.lineWidth = 1;
+                            ctx.fillStyle = 'rgba(11,16,32,.85)'; ctx.strokeStyle = 'rgba(232,236,248,.5)'; ctx.lineWidth = 1;
                             ctx.beginPath(); ctx.roundRect(pt.x - w / 2, yy - h / 2, w, h, 5); ctx.fill(); ctx.stroke();
                             ctx.fillStyle = '#e8ecf8'; ctx.fillText(txt, pt.x, yy);
                         });
@@ -1165,8 +1182,17 @@
                 }],
                 options: {
                     maintainAspectRatio: false, interaction: {mode: 'index', intersect: false}, layout: {padding: {top: 18}},
-                    plugins: {legend: {display: false}, tooltip: {callbacks: {label: c => ' Prescrições: ' + fmt(c.raw) + (c.dataIndex === iParc ? ' (mês parcial)' : '')}}},
-                    scales: {x: {grid: {display: false}}, y: {beginAtZero: true, ticks: {callback: x => fmt(x)}}}
+                    plugins: {
+                        legend: {position: 'bottom', labels: {usePointStyle: true, color: '#c9d1ec'}},
+                        tooltip: {callbacks: {
+                            label: c => ' ' + c.dataset.label + ': ' + fmt(c.raw) + (c.datasetIndex === iLin ? (c.dataIndex === iParc ? ' (mês parcial)' : '') : ' (' + pct(c.raw / (d[c.dataIndex].v || 1)) + ' do total)')
+                        }}
+                    },
+                    scales: {
+                        x: {grid: {display: false}},
+                        y: {beginAtZero: true, ticks: {callback: x => fmt(x)}},
+                        y2: {position: 'right', beginAtZero: true, grace: '10%', grid: {display: false}, ticks: {callback: x => fmt(x)}}
+                    }
                 }
             });
         }
