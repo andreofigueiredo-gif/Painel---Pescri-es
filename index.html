@@ -408,11 +408,15 @@
             }
         }
         /* ===== CLASSIFICAÇÃO AVALIAÇÃO PROPAGANDISTA (pirâmide) ===== */
-        .av-wrap {display: grid; grid-template-columns: minmax(260px, 420px) minmax(300px, 1fr); gap: 0 28px; align-items: stretch; max-width: 1100px; margin: 10px auto 0}
+        .av-wrap {display: grid; grid-template-columns: minmax(320px, 460px) minmax(300px, 1fr); gap: 0 28px; align-items: stretch; max-width: 1100px; margin: 10px auto 0}
         .av-pir, .av-info {display: flex; flex-direction: column; gap: 6px}
         .av-niv {height: 92px; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 18px; color: #fff; text-align: center;
             transition: transform .25s ease, filter .25s ease; cursor: default; position: relative}
         .av-niv span {position: relative; top: var(--dy, 0)}
+        /* topo da pirâmide é estreito: rótulo em duas linhas, perto da base do triângulo */
+        .av-topo {display: flex; flex-direction: column; align-items: center; line-height: 1.05; white-space: nowrap}
+        .av-topo b {font-size: 20px; font-weight: 800}
+        .av-topo {font-size: 11px; font-weight: 600}
         .av-row {height: 92px; display: flex; align-items: center; gap: 14px; padding: 0 14px; border-top: 1px solid var(--line); border-radius: 10px;
             transition: transform .25s ease, background .25s ease; cursor: default}
         .av-num {flex: 0 0 auto; text-align: center; min-width: 64px}
@@ -1179,7 +1183,7 @@
             const alt = H + (H - 1) * G, ins = y => 50 * (1 - y / alt);
             document.getElementById('av-pir').innerHTML = AV_NIV.map((nv, i) => {
                 const y0 = i * (1 + G), y1 = y0 + 1, a = ins(y0), b = ins(y1);
-                return `<div class="av-niv" data-i="${i}" style="background:${nv.cor};color:${nv.txt};clip-path:polygon(${a}% 0,${100 - a}% 0,${100 - b}% 100%,${b}% 100%);${i === 0 ? '--dy:22px;font-size:15px' : ''}"><span>${nv.rot}</span></div>`;
+                return `<div class="av-niv" data-i="${i}" style="background:${nv.cor};color:${nv.txt};clip-path:polygon(${a}% 0,${100 - a}% 0,${100 - b}% 100%,${b}% 100%);${i === 0 ? '--dy:20px' : ''}">${i === 0 ? '<span class="av-topo"><b>91</b>ou acima</span>' : `<span>${nv.rot}</span>`}</div>`;
             }).join('');
             const p = n => tot ? Math.round(n / tot * 100) + '%' : '—';
             document.getElementById('av-info').innerHTML = AV_NIV.map((nv, i) => `
