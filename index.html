@@ -407,6 +407,38 @@
                 font-size: 22px
             }
         }
+        /* ===== CLASSIFICAÇÃO AVALIAÇÃO PROPAGANDISTA (pirâmide) ===== */
+        .av-wrap {display: grid; grid-template-columns: minmax(260px, 420px) minmax(300px, 1fr); gap: 0 28px; align-items: stretch; max-width: 1100px; margin: 10px auto 0}
+        .av-pir, .av-info {display: flex; flex-direction: column; gap: 6px}
+        .av-niv {height: 92px; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 18px; color: #fff; text-align: center;
+            transition: transform .25s ease, filter .25s ease; cursor: default; position: relative}
+        .av-niv span {position: relative; top: var(--dy, 0)}
+        .av-row {height: 92px; display: flex; align-items: center; gap: 14px; padding: 0 14px; border-top: 1px solid var(--line); border-radius: 10px;
+            transition: transform .25s ease, background .25s ease; cursor: default}
+        .av-num {flex: 0 0 auto; text-align: center; min-width: 64px}
+        .av-num b {display: inline-flex; align-items: center; justify-content: center; width: 52px; height: 52px; border-radius: 50%; font-size: 22px; font-weight: 800; color: #fff}
+        .av-num small {display: block; color: var(--mut); font-size: 12px; margin-top: 3px; font-weight: 600}
+        .av-row h3 {font-size: 15px; margin-bottom: 4px}
+        .av-row ul {list-style: none; color: #c9d1ec; font-size: 12.5px; line-height: 1.55}
+        .av-row li::before {content: "●"; color: var(--c); margin-right: 6px; font-size: 10px}
+        /* passar o mouse: amplia o nível da pirâmide e a linha dele juntos */
+        .av-niv.hov, .av-niv:hover {transform: scale(1.08); filter: brightness(1.15) drop-shadow(0 8px 18px rgba(0, 0, 0, .45)); z-index: 2}
+        .av-row.hov, .av-row:hover {transform: scale(1.04); background: rgba(91, 140, 255, .08)}
+        .av-tot {display: flex; justify-content: center; margin: 22px 0 6px}
+        .av-tot div {background: linear-gradient(90deg, #1e3a8a, #2563eb); border-radius: 10px; padding: 12px 26px; font-weight: 700; font-size: 16px; display: flex; gap: 16px; align-items: center; transition: transform .25s ease}
+        .av-tot div:hover {transform: scale(1.06)}
+        .av-tot b {font-size: 24px}
+        .av-lista {display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; margin-top: 10px}
+        .av-pess {background: rgba(176, 205, 245, .06); border: 1px solid var(--line); border-left: 4px solid #a8c8f5; border-radius: 10px; padding: 10px 14px;
+            display: flex; justify-content: space-between; align-items: center; gap: 10px; transition: transform .25s ease, background .25s ease, box-shadow .25s ease; cursor: default}
+        .av-pess:hover {transform: scale(1.05); background: rgba(176, 205, 245, .12); box-shadow: 0 8px 20px rgba(0, 0, 0, .35); z-index: 2; position: relative}
+        .av-pess .n {font-weight: 600; font-size: 14px}
+        .av-pess .ct {color: var(--mut); font-size: 12px; margin-top: 2px}
+        .av-pess .nt {font-size: 20px; font-weight: 800; color: #a8c8f5}
+        @media(max-width:800px) {
+            .av-wrap {grid-template-columns: 1fr}
+            .av-niv, .av-row {height: auto; min-height: 70px}
+        }
     </style>
 </head>
 
@@ -548,6 +580,26 @@
                     <button class="pill" id="vreset" type="button">↩ Descartar edições deste navegador</button>
                 </div>
             </details>
+        </section>
+        <section class="card" id="avaliacao" style="margin-top:14px">
+            <div class="ch">
+                <div>
+                    <h2>Classificação avaliação propagandista</h2>
+                    <p id="av-s">Pontuação total do ranking do portal, por ciclo</p>
+                </div>
+                <div style="color:#8b96b8;font-size:13px">Ciclo <select id="av-ciclo" style="background:#121a33;color:#e8ecf8;border:1px solid rgba(232,236,248,.25);border-radius:8px;padding:6px 10px;font:inherit"></select></div>
+            </div>
+            <div class="av-wrap">
+                <div class="av-pir" id="av-pir"></div>
+                <div class="av-info" id="av-info"></div>
+            </div>
+            <div class="av-tot"><div>Total de propagandistas: <b id="av-total">—</b></div></div>
+            <div style="margin-top:18px">
+                <h2 style="font-size:16px">Precisa evoluir · nota até 60</h2>
+                <p id="av-ls" style="color:#8b96b8;font-size:13px;margin-top:2px"></p>
+                <div class="av-lista" id="av-lista"></div>
+            </div>
+            <p class="vnote" id="av-note" style="margin-top:12px"></p>
         </section>
         </div>
     </div>
@@ -1097,6 +1149,58 @@
         };
         document.querySelectorAll('[data-vr]').forEach(b => b.onclick = () => {vRange = b.dataset.vr; document.querySelectorAll('[data-vr]').forEach(x => x.classList.toggle('on', x == b)); renderVisitas();});
         renderVisitas();
+        // ===== CLASSIFICAÇÃO AVALIAÇÃO PROPAGANDISTA =====
+        // Dados do portal (/api/ranking, pontuação total), gravados pelo vetexpert_sync.py entre os marcadores abaixo. Não edite à mão.
+        // AVALIACAO-INICIO
+        const AVALIACAO = {"atualizado": "2026-12-11", "ciclos": [{"nome": "2025 - CICLO 6 - IMUNIDADE", "ini": "2025-11-01", "fim": "2025-12-31", "status": "FECHADO", "notas": [39.0, 40.0, 40.0, 42.0, 48.0, 51.0, 51.0, 53.0, 58.0, 59.0, 60.0, 60.0, 60.0, 62.0, 65.0, 68.0, 69.0, 70.0, 70.0, 73.0, 76.0, 76.0, 77.0, 78.0, 78.0, 79.0, 80.0, 80.0, 84.0, 89.0, 90.0, 97.0, 98.0, 98.0, 98.0, 99.0, 100.0, 100.0], "baixo": [["José Davi Vanderlei Costa", 39.0, "Barbara Costa Cysneiros"], ["Marcella Araújo Cebim", 40.0, "Erika Batista"], ["Vanessa Gomes Brasil", 40.0, "Barbara Costa Cysneiros"], ["Karen Alexandra Almeida de Araújo", 42.0, "Andreza Vasconcelos"], ["Larissa Cerqueira Americo", 48.0, "Glenda Helayne Cristo de Brito"], ["Vanessa Daiane Pereira Silva", 51.0, "Erika Batista"], ["Ana Camila da Silva Reis", 51.0, "Glenda Helayne Cristo de Brito"], ["Alice Soares Batista", 53.0, "Glenda Helayne Cristo de Brito"], ["Camila do Val Salge", 58.0, "Erika Batista"], ["Juliana da Rocha Muga", 59.0, "Erica de Castro Oliveira"], ["Karen Vidal de Oliveira", 60.0, "Erica de Castro Oliveira"], ["Alana Moraes de Oliveira Cruz", 60.0, "Matheus Ellwanger Motta"], ["Carina Pauli da Paixão", 60.0, "Matheus Ellwanger Motta"]]}, {"nome": "2026 - CICLO 1", "ini": "2026-01-01", "fim": "2026-02-28", "status": "FECHADO", "notas": [15.0, 17.0, 20.0, 20.0, 20.0, 20.0, 20.0, 33.0, 34.0, 36.0, 37.0, 37.0, 38.0, 39.0, 39.0, 40.0, 54.0, 56.0, 58.0, 58.0, 60.0, 60.0, 60.0, 60.0, 60.0, 60.0, 78.0, 78.0, 78.0, 78.0, 79.0, 79.0, 79.0, 79.0, 80.0, 80.0, 94.0, 96.0, 98.0, 98.0, 99.0, 100.0], "baixo": [["Mariana Novaga", 15.0, "Sofia Gallego"], ["Krishna kayomany da Silva Costa", 17.0, "Andreza Vasconcelos"], ["Giovanna Peixoto Giglio", 20.0, "Isabel Cristina Afonso Oliveira"], ["Alana Moraes de Oliveira Cruz", 20.0, "Matheus Ellwanger Motta"], ["Monique Santana Portugal", 20.0, "Barbara Costa Cysneiros"], ["Isabella Nunes Ferreira", 20.0, "Isabel Cristina Afonso Oliveira"], ["Carina Pauli da Paixão", 20.0, "Matheus Ellwanger Motta"], ["Caroline de Ávila Carvalho", 33.0, "Erika Batista"], ["Beatriz Ribeiro Rocha", 34.0, "Yasmin Nicola"], ["Francele Prado", 36.0, "Matheus Ellwanger Motta"], ["Vanessa Daiane Pereira Silva", 37.0, "Erika Batista"], ["Alice Soares Batista", 37.0, "Glenda Helayne Cristo de Brito"], ["Carolaine Dantas Livino", 38.0, "Barbara Costa Cysneiros"], ["Raquel de Moura Chaban", 39.0, "Isabel Cristina Afonso Oliveira"], ["Yara Oliveira Nunes", 39.0, "Andreza Vasconcelos"], ["Larissa Cerqueira Americo", 40.0, "Glenda Helayne Cristo de Brito"], ["Karen Vidal de Oliveira", 54.0, "Erica de Castro Oliveira"], ["Karen Alexandra Almeida de Araújo", 56.0, "Andreza Vasconcelos"], ["Natalia Trevizan Nunes", 58.0, "Eduardo Abreu Santos"], ["Yngreed Pereira Cardoso", 58.0, "Eduardo Abreu Santos"], ["Juliana da Rocha Muga", 60.0, "Erica de Castro Oliveira"], ["Giulia Costa de Andrade Sodré", 60.0, "Isabel Cristina Afonso Oliveira"], ["Thaís Soares Kreismann", 60.0, "Erica de Castro Oliveira"], ["Amanda Ascal", 60.0, "Matheus Ellwanger Motta"], ["Ana Carolina Marques Craveiro", 60.0, "Andreza Vasconcelos"], ["Vanessa Gomes Brasil", 60.0, "Barbara Costa Cysneiros"]]}, {"nome": "2026 - CICLO 2", "ini": "2026-03-01", "fim": "2026-04-30", "status": "FECHADO", "notas": [20.0, 29.0, 40.0, 46.0, 49.0, 50.0, 59.0, 60.0, 70.0, 70.0, 79.0, 80.0, 89.0, 89.0, 89.0, 90.0, 90.0, 90.0, 90.0, 90.0, 90.0, 90.0, 90.0, 100.0, 100.0, 100.0, 107.0, 108.0, 108.0, 108.0, 109.0, 110.0, 110.0, 110.0, 110.0, 110.0, 110.0, 110.0, 110.0, 110.0, 110.0, 110.0, 110.0, 110.0, 110.0, 110.0, 110.0, 110.0, 110.0], "baixo": [["Thaís Soares Kreismann", 20.0, "Erica de Castro Oliveira"], ["Caroline de Ávila Carvalho", 29.0, "Erika Batista"], ["Larissa Cerqueira Americo", 40.0, "Glenda Helayne Cristo de Brito"], ["Alana Moraes de Oliveira Cruz", 46.0, "Matheus Ellwanger Motta"], ["Yara Oliveira Nunes", 49.0, "Andreza Vasconcelos"], ["Thauana Raquel Vieira Freire", 50.0, "Glenda Helayne Cristo de Brito"], ["Thássio Thibes", 59.0, "Matheus Ellwanger Motta"], ["Margarida Jorge Farias", 60.0, "Andreza Vasconcelos"]]}, {"nome": "2026 - CICLO 3", "ini": "2026-05-01", "fim": "2026-06-30", "status": "FECHADO", "notas": [0.0, 0.0, 18.0, 20.0, 29.0, 40.0, 46.0, 49.0, 49.0, 66.0, 66.0, 67.0, 67.0, 67.0, 68.0, 68.0, 68.0, 68.0, 69.0, 69.0, 69.0, 69.0, 69.0, 69.0, 70.0, 70.0, 70.0, 70.0, 70.0, 70.0, 86.0, 87.0, 88.0, 90.0, 90.0, 90.0, 90.0, 96.0, 105.0, 108.0, 108.0, 108.0, 108.0, 108.0, 108.0, 109.0, 109.0, 109.0, 109.0, 109.0, 110.0, 110.0, 110.0, 110.0, 110.0, 110.0, 110.0, 110.0, 110.0], "baixo": [["Alice Soares Batista", 18.0, "Glenda Helayne Cristo de Brito"], ["Krishna kayomany da Silva Costa", 20.0, "Andreza Vasconcelos"], ["GEOVANA LUIZA RODRIGUES DE SOUZA", 29.0, "Isabel Cristina Afonso Oliveira"], ["Isabela Rodrigues da Silva Nogueira", 40.0, "Erika Batista"], ["Raquel de Moura Chaban", 46.0, "Isabel Cristina Afonso Oliveira"], ["Yara Oliveira Nunes", 49.0, "Andreza Vasconcelos"], ["Isabella Nunes Ferreira", 49.0, "Isabel Cristina Afonso Oliveira"]]}, {"nome": "2026 - CICLO 4", "ini": "2026-07-01", "fim": "2026-08-31", "status": "FECHADO", "notas": [0.0, 26.0, 30.0, 42.0, 45.0, 46.0, 46.0, 48.0, 54.0, 59.0, 60.0, 65.0, 66.0, 66.0, 66.0, 67.0, 67.0, 67.0, 67.0, 67.0, 68.0, 68.0, 68.0, 68.0, 68.0, 68.0, 68.0, 68.0, 69.0, 69.0, 69.0, 69.0, 69.0, 69.0, 69.0, 69.0, 69.0, 70.0, 70.0, 70.0, 70.0, 70.0, 71.0, 85.0, 86.0, 87.0, 88.0, 88.0, 89.0, 89.0, 90.0, 90.0, 90.0, 97.0, 101.0, 104.0, 106.0, 106.0, 107.0, 107.0, 108.0, 108.0, 108.0, 108.0, 108.0, 109.0, 109.0, 109.0, 109.0, 109.0, 110.0, 110.0, 110.0, 110.0, 110.0, 110.0, 110.0, 110.0, 110.0, 110.0, 110.0, 110.0, 110.0, 110.0], "baixo": [["GEOVANA LUIZA RODRIGUES DE SOUZA", 26.0, "Isabel Cristina Afonso Oliveira"], ["Vanessa Daiane Pereira Silva", 30.0, "Erika Batista"], ["Ohanna Fernades", 42.0, "Matheus Ellwanger Motta"], ["Natalia Trevizan Nunes", 45.0, "Eduardo Abreu Santos"], ["Isabela Rodrigues da Silva Nogueira", 46.0, "Erika Batista"], ["Verônica Lima Salvino", 46.0, "Erika Batista"], ["Nathalia Leticia Santiago Ismail", 48.0, "Glenda Helayne Cristo de Brito"], ["Victoria Paolini", 54.0, "Sofia Gallego"], ["Shana Roncoli Marçallo Sturm", 59.0, "Erica de Castro Oliveira"], ["Vanessa Rocha da Costa", 60.0, "Matheus Ellwanger Motta"]]}, {"nome": "2026 - CICLO 5", "ini": "2026-09-01", "fim": "2026-10-31", "status": "FECHADO", "notas": [26.0, 31.0, 33.0, 39.0, 41.0, 43.0, 45.0, 46.0, 47.0, 48.0, 48.0, 49.0, 50.0, 62.0, 63.0, 64.0, 67.0, 67.0, 67.0, 67.0, 68.0, 68.0, 70.0, 70.0, 70.0, 70.0, 70.0, 79.0, 85.0, 86.0, 86.0, 86.0, 87.0, 90.0, 90.0, 101.0, 102.0, 105.0, 105.0, 106.0, 107.0, 107.0, 107.0, 107.0, 107.0, 107.0, 108.0, 108.0, 108.0, 108.0, 108.0, 108.0, 108.0, 108.0, 108.0, 109.0, 109.0, 109.0, 109.0, 109.0, 109.0, 109.0, 110.0, 110.0, 110.0, 110.0, 110.0, 110.0, 110.0, 110.0, 110.0, 110.0], "baixo": [["Priscilla Pires Ximenes Alvim", 26.0, "Erica de Castro Oliveira"], ["Eduardo Petrochi Neto", 31.0, "Eduardo Abreu Santos"], ["Paulo César Melo Coldebella Dias", 33.0, "Eduardo Abreu Santos"], ["Juliana da Rocha Muga", 39.0, "Erica de Castro Oliveira"], ["Patrícia de Fátima Dourado", 41.0, "Eduardo Abreu Santos"], ["Asafe Pereira Froés", 43.0, "Eduardo Abreu Santos"], ["Júlia de Lima Côrtez Moreira", 45.0, "Eduardo Abreu Santos"], ["Letícia Rispoli Coelho", 46.0, "Isabel Cristina Afonso Oliveira"], ["Caroline de Ávila Carvalho", 47.0, "Erika Batista"], ["Karen Vidal de Oliveira", 48.0, "Erica de Castro Oliveira"], ["Yara Oliveira Nunes", 48.0, "Andreza Vasconcelos"], ["Thaís Soares Kreismann", 49.0, "Erica de Castro Oliveira"], ["Bruna Gonçalves de Carvalho", 50.0, "Eduardo Abreu Santos"]]}, {"nome": "2026 - CICLO 6", "ini": "2026-11-01", "fim": "2026-12-31", "status": "ABERTO", "notas": [0.0, 0.0, 0.0, 10.0, 10.0, 17.0, 18.0, 21.0, 21.0, 22.0, 23.0, 24.0, 26.0, 27.0, 27.0, 28.0, 29.0, 29.0, 29.0, 30.0, 30.0, 30.0, 30.0, 30.0, 30.0, 30.0, 30.0, 30.0, 30.0, 30.0, 37.0, 44.0, 45.0, 46.0, 46.0, 46.0, 46.0, 47.0, 47.0, 47.0, 47.0, 49.0, 56.0, 64.0, 66.0, 66.0, 66.0, 67.0, 67.0, 67.0, 68.0, 68.0, 68.0, 68.0, 70.0, 70.0, 85.0, 87.0, 88.0, 89.0, 90.0, 90.0, 90.0, 95.0, 105.0, 106.0, 106.0, 108.0, 109.0], "baixo": [["Shana Roncoli Marçallo Sturm", 10.0, "Erica de Castro Oliveira"], ["Isabela Petrillo Vieira", 10.0, "Erica de Castro Oliveira"], ["Yara Oliveira Nunes", 17.0, "Andreza Vasconcelos"], ["Andrezza Mendes", 18.0, "Glenda Helayne Cristo de Brito"], ["Asafe Pereira Froés", 21.0, "Eduardo Abreu Santos"], ["Michelle KETLYN BARBOSA AFFONSO", 21.0, "Eduardo Abreu Santos"], ["Patrícia de Fátima Dourado", 22.0, "Eduardo Abreu Santos"], ["Caroline de Ávila Carvalho", 23.0, "Erika Batista"], ["Eduardo Petrochi Neto", 24.0, "Eduardo Abreu Santos"], ["Thaís Soares Kreismann", 26.0, "Erica de Castro Oliveira"], ["Letícia Rispoli Coelho", 27.0, "Isabel Cristina Afonso Oliveira"], ["Maria Emília Resende Grandi", 27.0, "Isabel Cristina Afonso Oliveira"], ["Isabella Nunes Ferreira", 28.0, "Isabel Cristina Afonso Oliveira"], ["Carina Pauli da Paixão", 29.0, "Matheus Motta"], ["Valquiria Feijó Martins", 29.0, "Matheus Motta"], ["Larissa Romanato", 29.0, "Sofia Gallego"], ["Margarida Jorge Farias", 30.0, "Andreza Vasconcelos"], ["Maria Daniely Gomes da Silva", 30.0, "Sofia Gallego"], ["Krishna kayomany da Silva Costa", 30.0, "Andreza Vasconcelos"], ["Bhruna Carolina Cruz", 30.0, "Eduardo Abreu Santos"], ["Ana Carolina Marques Craveiro", 30.0, "Andreza Vasconcelos"], ["Larissa Cerqueira Americo", 30.0, "Glenda Helayne Cristo de Brito"], ["Iranilde Ketlen Petronilio Cruz", 30.0, "Glenda Helayne Cristo de Brito"], ["Amanda Ascal", 30.0, "Matheus Motta"], ["Francele Prado", 30.0, "Matheus Motta"], ["Nathalia Leticia Santiago Ismail", 30.0, "Glenda Helayne Cristo de Brito"], ["Hudson Ademir da Silva", 30.0, "Erica de Castro Oliveira"], ["Larissa Raquel do Prado Campos", 37.0, "Isabel Cristina Afonso Oliveira"], ["Rodolfo Pereira Teixeira", 44.0, "Yasmin Nicola"], ["Bruna Gonçalves de Carvalho", 45.0, "Eduardo Abreu Santos"], ["Priscilla Pires Ximenes Alvim", 46.0, "Erica de Castro Oliveira"], ["Giovanna Peixoto Giglio", 46.0, "Isabel Cristina Afonso Oliveira"], ["Isabella Ferraz", 46.0, "Erica de Castro Oliveira"], ["Giulia Costa de Andrade Sodré", 46.0, "Isabel Cristina Afonso Oliveira"], ["Ana Camila da Silva Reis", 47.0, "Glenda Helayne Cristo de Brito"], ["Yarla Rayane Leandro Silva", 47.0, "Andreza Vasconcelos"], ["Juliana da Rocha Muga", 47.0, "Erica de Castro Oliveira"], ["Larissa de Freitas Firmino Batita", 47.0, "Erica de Castro Oliveira"], ["Gabriela Lara Lehmen Dallegrave", 49.0, "Sofia Gallego"], ["Ítalo Henrique de Oliveira Liberato", 56.0, "Barbara Costa Cysneiros"]]}]};
+        // AVALIACAO-FIM
+        // faixas: nota 0 não conta (desligado / sem avaliação); 60 entra em "Precisa evoluir"
+        const AV_NIV = [
+            {min: 91, rot: '91 ou acima', tit: 'Alta performance', itens: ['Perfil ideal', 'Elegível para premiação'], cor: '#1e3a8a', txt: '#fff'},
+            {min: 81, rot: 'Entre 81 e 90', tit: 'Consistente', itens: ['Entrega resultados com bom potencial', 'Sem necessidade de plano de ação, mas pode evoluir'], cor: '#1d4ed8', txt: '#fff'},
+            {min: 61, rot: 'Entre 61 e 80', tit: 'Em evolução', itens: ['Plano de ação do CT'], cor: '#3b82f6', txt: '#fff'},
+            {min: 0.0001, rot: '60 ou abaixo', tit: 'Precisa evoluir', itens: ['Plano de ação do seu CT para evolução', 'Acompanhamento intenso do seu CT'], cor: '#a8c8f5', txt: '#0b1f4d'}
+        ];
+        let avSel = null;
+        const avEsc = s => String(s).replace(/[&<>"']/g, ch => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[ch]));
+        function renderAvaliacao() {
+            // ciclos antigos (até o Ciclo 5 de 2025) têm pontuação incompleta: quase todos 40 e ninguém passa de 80. Só entram ciclos em que alguém chega a 91.
+            const sel = document.getElementById('av-ciclo'), cs = (AVALIACAO.ciclos || []).filter(c => Math.max(...c.notas) >= 91);
+            if (!cs.length) {document.getElementById('av-note').textContent = 'Sem dados de avaliação. Rode o vetexpert_sync.py para buscar no portal.'; return;}
+            // abre no último ciclo fechado
+            if (avSel === null || !cs[avSel]) {const f = cs.map((c, i) => c.status === 'FECHADO' ? i : -1).filter(i => i >= 0); avSel = f.length ? f[f.length - 1] : cs.length - 1;}
+            const dt = s => s.slice(8, 10) + '/' + s.slice(5, 7) + '/' + s.slice(2, 4);
+            sel.innerHTML = cs.map((c, i) => `<option value="${i}"${i === avSel ? ' selected' : ''}>${c.nome.replace(/^(\d{4}) - CICLO (\d+)$/i, 'Ciclo $2 · $1')}${c.status === 'FECHADO' ? '' : ' (em andamento)'}</option>`).slice().reverse().join('');
+            const c = cs[avSel], notas = c.notas.filter(x => x > 0), tot = notas.length;
+            const qtd = AV_NIV.map((nv, i) => notas.filter(x => x >= nv.min && (i === 0 || x < AV_NIV[i - 1].min)).length);
+            document.getElementById('av-s').textContent = `Pontuação total do ranking do portal · ${c.nome.replace(/^(\d{4}) - CICLO (\d+)$/i, 'Ciclo $2 de $1')} (${dt(c.ini)} a ${dt(c.fim)})` + (c.status === 'FECHADO' ? '' : ' · ciclo em andamento, notas parciais');
+            // pirâmide: cada nível é um pedaço do mesmo triângulo (recorte calculado pela altura)
+            const H = 4, G = 6 / 92; // 4 níveis; espaço entre níveis em proporção da altura de um nível
+            const alt = H + (H - 1) * G, ins = y => 50 * (1 - y / alt);
+            document.getElementById('av-pir').innerHTML = AV_NIV.map((nv, i) => {
+                const y0 = i * (1 + G), y1 = y0 + 1, a = ins(y0), b = ins(y1);
+                return `<div class="av-niv" data-i="${i}" style="background:${nv.cor};color:${nv.txt};clip-path:polygon(${a}% 0,${100 - a}% 0,${100 - b}% 100%,${b}% 100%);${i === 0 ? '--dy:22px;font-size:15px' : ''}"><span>${nv.rot}</span></div>`;
+            }).join('');
+            const p = n => tot ? Math.round(n / tot * 100) + '%' : '—';
+            document.getElementById('av-info').innerHTML = AV_NIV.map((nv, i) => `
+                <div class="av-row" data-i="${i}" style="--c:${nv.cor}">
+                    <div class="av-num"><b style="background:${nv.cor};color:${nv.txt}">${qtd[i]}</b><small>(${p(qtd[i])})</small></div>
+                    <div><h3>${nv.tit}</h3><ul>${nv.itens.map(t => `<li>${t}</li>`).join('')}</ul></div>
+                </div>`).join('');
+            document.getElementById('av-total').textContent = tot;
+            const lista = (c.baixo || []).filter(x => x[1] > 0);
+            document.getElementById('av-ls').textContent = lista.length ? `${lista.length} propagandista(s), da menor para a maior nota · CT = coordenador técnico` : 'Ninguém com nota até 60 neste ciclo.';
+            document.getElementById('av-lista').innerHTML = lista.map(([nm, nt, ct]) => `<div class="av-pess"><div><div class="n">${avEsc(nm)}</div><div class="ct">${ct ? 'CT: ' + avEsc(ct) : ''}</div></div><div class="nt">${Math.round(nt)}</div></div>`).join('');
+            document.getElementById('av-note').textContent = `Dados do portal atualizados em ${AVALIACAO.atualizado ? dt(AVALIACAO.atualizado) : '—'} · nota 0 (desligado ou sem avaliação) não entra na contagem · para atualizar, rode o vetexpert_sync.py e faça o commit.`;
+        }
+        // passar o mouse num nível amplia também a linha dele (e vice-versa)
+        ['av-pir', 'av-info'].forEach(id => {
+            const el = document.getElementById(id);
+            el.addEventListener('mouseover', e => {const t = e.target.closest('[data-i]'); document.querySelectorAll('#avaliacao [data-i]').forEach(x => x.classList.toggle('hov', !!t && x.dataset.i === t.dataset.i));});
+            el.addEventListener('mouseleave', () => document.querySelectorAll('#avaliacao [data-i]').forEach(x => x.classList.remove('hov')));
+        });
+        document.getElementById('av-ciclo').onchange = e => {avSel = +e.target.value; renderAvaliacao();};
+        renderAvaliacao();
         // ===== PRESCRIÇÕES ORGANNACT (base geral) =====
         // A base geral não tem a coluna Empresa: os produtos Organnact são reconhecidos pelo ID.
         // Lista tirada da base por estado (Empresa = Organnact) + Fitodent Palitos (1745) e Organnact Prata (951), que só aparecem na geral.
