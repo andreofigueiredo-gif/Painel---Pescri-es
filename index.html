@@ -426,6 +426,7 @@
         <nav class="pages" id="pages">
             <button class="page on" data-pg="prescricoes">💊 Análise de prescrições</button>
             <button class="page" data-pg="estado">🗺️ Prescrições por estado</button>
+            <button class="page" data-pg="organnact">📈 Prescrições Organnact</button>
             <button class="page" data-pg="propagandista">🧑‍💼 Evolução de visitas</button>
         </nav>
         <div class="pg" id="pg-prescricoes">
@@ -503,6 +504,21 @@
         </div>
         <footer>Regras: Subcategoria definida por produto · Stick/Sticks/Snacks não contam · Biocanis Pro e Suprafer
             (Champion) não contam</footer>
+        </div>
+        <!-- ===== PRESCRIÇÕES ORGANNACT: total da marca por mês (base geral) ===== -->
+        <div class="pg" id="pg-organnact" style="display:none">
+        <section class="card">
+            <div class="ch">
+                <div>
+                    <h2>Prescrições Organnact</h2>
+                    <p id="os">Total de prescrições de todos os produtos Organnact, por mês</p>
+                </div>
+                <div><button class="pill on" data-or="all">Tudo</button> <button class="pill" data-or="12">12 meses</button> <button class="pill" data-or="6">6 meses</button></div>
+            </div>
+            <div class="kpis" id="okpis" style="margin-top:6px"></div>
+            <div class="box"><canvas id="oc"></canvas></div>
+            <p class="vnote" id="onote" style="margin-top:10px"></p>
+        </section>
         </div>
         <!-- ===== ESTUDO PROPAGANDISTA: novos gráficos entram aqui dentro ===== -->
         <div class="pg" id="pg-propagandista" style="display:none">
@@ -1081,14 +1097,97 @@
         };
         document.querySelectorAll('[data-vr]').forEach(b => b.onclick = () => {vRange = b.dataset.vr; document.querySelectorAll('[data-vr]').forEach(x => x.classList.toggle('on', x == b)); renderVisitas();});
         renderVisitas();
+        // ===== PRESCRIÇÕES ORGANNACT (base geral) =====
+        // A base geral não tem a coluna Empresa: os produtos Organnact são reconhecidos pelo ID.
+        // Lista tirada da base por estado (Empresa = Organnact) + Fitodent Palitos (1745) e Organnact Prata (951), que só aparecem na geral.
+        // Produto novo: acrescente o ID aqui. Se a base por estado estiver carregada, os IDs Organnact dela entram sozinhos.
+        const ORGA_IDS = new Set([219, 905, 907, 908, 911, 912, 913, 914, 921, 922, 923, 924, 925, 928, 929, 930, 931, 932, 933, 934, 935, 936, 938, 939, 940, 942, 3496, 3746, 3748, 3749, 4007, 5450, 5455, 5456, 5461, 5463, 5468, 5470, 5471, 5472, 5473, 5475, 5476, 5477, 5478, 6726, 6728, 6729, 6731, 6747, 6767, 6768, 6777, 6865, 7064, 7065, 7066, 7067, 7079, 7347, 7348, 7527, 7543, 7816, 7841, 7842, 7946, 7947, 7948, 7949, 7972, 7973, 7993, 7994, 1745, 951].map(String));
+        let oRange = 'all', oChart;
+        const idTxt = id => String(id ?? '').replace(/\.0+$/, '').trim();
+        // total por mês: cada produto conta 1x por mês (se aparece em várias subcategorias, fica o maior valor); Stick/Snack não contam
+        function orgaSerie() {
+            const geral = FONTES.nac.recs; if (!geral || !geral.length) return null;
+            const ids = new Set(ORGA_IDS);
+            (FONTES.uf.recs || []).forEach(r => {if (N(r[4]) === 'organnact') ids.add(idTxt(r[1]));});
+            const porProd = {}, ms = new Set();
+            for (const [mk, id, raw, , , v] of geral) {
+                ms.add(mk); const i = idTxt(id); if (!ids.has(i) || isPet(N(raw))) continue;
+                const key = i + '|' + mk; porProd[key] = Math.max(porProd[key] || 0, v);
+            }
+            const tot = {}; for (const [key, v] of Object.entries(porProd)) {const mk = +key.split('|')[1]; tot[mk] = (tot[mk] || 0) + v;}
+            const arr = [...ms].sort((a, b) => a - b), meses = [];
+            for (let k = arr[0]; k <= arr[arr.length - 1]; k = (k % 100 === 12 ? (Math.floor(k / 100) + 1) * 100 + 1 : k + 1)) meses.push(k);
+            return meses.map(k => ({k, v: tot[k] || 0}));
+        }
+        function renderOrga() {
+            const all = orgaSerie(), note = document.getElementById('onote');
+            oChart && oChart.destroy(); oChart = null;
+            if (!all) {
+                document.getElementById('okpis').innerHTML = '';
+                note.textContent = 'Nenhuma base geral carregada. Envie a base na aba "Análise de prescrições".'; return;
+            }
+            const n = all.length, d = oRange === 'all' ? all : all.slice(Math.max(0, n - +oRange));
+            const nk = (() => {const t = new Date(); return t.getFullYear() * 100 + t.getMonth() + 1;})();
+            const parcial = all[n - 1].k >= nk; // último mês ainda em andamento
+            const ci = parcial ? n - 2 : n - 1, u = all[ci], a = all[ci - 1], y = u && all.find(o => o.k === u.k - 100);
+            const K = (l, val, dd) => `<div class="kpi"><div class="l">${l}</div><div class="v">${val}</div><div class="d">${dd}</div></div>`;
+            const dl = (x, b) => {if (!b) return '<span class="nt">—</span>'; const r = x / b - 1; return `<span class="${r >= 0 ? 'up' : 'dn'}">${r >= 0 ? '▲' : '▼'} ${pct(Math.abs(r))}</span>`};
+            const soma = arr => arr.reduce((s, o) => s + o.v, 0);
+            const ult12 = all.slice(Math.max(0, ci - 11), ci + 1), ant12 = all.slice(Math.max(0, ci - 23), Math.max(0, ci - 11));
+            document.getElementById('okpis').innerHTML = !u ? '' :
+                K(`Prescrições · ${lab(u.k)}`, fmt(u.v), a ? dl(u.v, a.v) + ' vs mês ant.' : '') +
+                K(`${lab(u.k)} · vs ano anterior`, y ? fmt(u.v - y.v) : '—', y ? dl(u.v, y.v) + ' vs ' + lab(y.k) : 'sem histórico') +
+                K(`Últimos 12 meses`, fmt(soma(ult12)), ant12.length === 12 ? dl(soma(ult12), soma(ant12)) + ' vs 12 meses ant.' : '<span class="nt">menos de 24 meses na base</span>') +
+                K(`Média mensal · 12 meses`, fmt(soma(ult12) / ult12.length), `<span class="nt">${lab(ult12[0].k)} a ${lab(u.k)}</span>`);
+            document.getElementById('os').textContent = `Total de prescrições de todos os produtos Organnact, por mês · ${lab(d[0].k)} a ${lab(d[d.length - 1].k)}` + (parcial ? ` · ${lab(all[n - 1].k)} parcial (tracejado)` : '');
+            note.textContent = 'Base geral · cada produto conta 1x por mês, mesmo aparecendo em várias subcategorias · Stick/Sticks/Snacks não contam.';
+            const iParc = parcial ? d.length - 1 : -1;
+            oChart = new Chart(document.getElementById('oc'), {
+                type: 'line',
+                data: {labels: d.map(o => lab(o.k)), datasets: [{
+                    label: 'Prescrições Organnact', data: d.map(o => o.v), borderColor: '#2fd4a3', backgroundColor: 'rgba(47,212,163,.10)', fill: true, tension: .35, borderWidth: 3,
+                    pointRadius: 4, pointBackgroundColor: '#0b1020', pointBorderColor: '#2fd4a3',
+                    segment: {borderDash: c => c.p1DataIndex === iParc ? [6, 6] : undefined}
+                }]},
+                plugins: [{
+                    id: 'orgaLabels',
+                    afterDatasetsDraw(ch) {
+                        const ctx = ch.ctx, meta = ch.getDatasetMeta(0); ctx.save(); ctx.font = '600 11px Inter'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                        meta.data.forEach((pt, i) => {
+                            const txt = fmt(d[i].v), w = ctx.measureText(txt).width + 10, h = 18;
+                            let yy = pt.y - 16; if (yy - h / 2 < ch.chartArea.top) yy = pt.y + 16;
+                            ctx.fillStyle = 'rgba(11,16,32,.85)'; ctx.strokeStyle = 'rgba(47,212,163,.6)'; ctx.lineWidth = 1;
+                            ctx.beginPath(); ctx.roundRect(pt.x - w / 2, yy - h / 2, w, h, 5); ctx.fill(); ctx.stroke();
+                            ctx.fillStyle = '#e8ecf8'; ctx.fillText(txt, pt.x, yy);
+                        });
+                        ctx.restore();
+                    }
+                }],
+                options: {
+                    maintainAspectRatio: false, interaction: {mode: 'index', intersect: false}, layout: {padding: {top: 18}},
+                    plugins: {legend: {display: false}, tooltip: {callbacks: {label: c => ' Prescrições: ' + fmt(c.raw) + (c.dataIndex === iParc ? ' (mês parcial)' : '')}}},
+                    scales: {x: {grid: {display: false}}, y: {beginAtZero: true, ticks: {callback: x => fmt(x)}}}
+                }
+            });
+        }
+        // abre a aba: garante a base geral (e a por estado, que completa a lista de IDs) antes de desenhar
+        function abrirOrga() {
+            document.getElementById('onote').textContent = 'Carregando a base...';
+            const fk = ['nac', 'uf'];
+            if (BASE !== null) {FONTES[F].recs = BASE; FONTES[F].meta = META;}
+            Promise.all(fk.map(k => FONTES[k].pronto ? null : carregarFonte(k))).then(() => {if (PG === 'organnact') renderOrga();});
+        }
+        document.querySelectorAll('[data-or]').forEach(b => b.onclick = () => {oRange = b.dataset.or; document.querySelectorAll('[data-or]').forEach(x => x.classList.toggle('on', x == b)); renderOrga();});
         // ===== PÁGINAS (Análise de prescrições / Evolução de visitas) =====
         const PAGES = {
             prescricoes: {t: 'Análise de <span>Prescrições</span>', s: 'Trade Marketing · Pet — lê a base baixada da plataforma e aplica as regras do MAPA PRODUTOS', actions: true, fonte: 'nac'},
             estado: {t: 'Prescrições por <span>Estado</span>', s: 'Trade Marketing · Pet — base por estado da plataforma, só para análise (não soma com a base geral)', actions: true, fonte: 'uf', div: 'prescricoes'},
+            organnact: {t: 'Prescrições <span>Organnact</span>', s: 'Trade Marketing · Pet — total de prescrições da marca, mês a mês (base geral)', actions: false},
             propagandista: {t: 'Evolução de <span>Visitas</span>', s: 'Trade Marketing · Pet — visitas e produtividade da equipe de propaganda', actions: false}
         };
+        let PG = '';
         function abrirPagina(pg) {
-            if (!PAGES[pg]) pg = 'prescricoes';
+            if (!PAGES[pg]) pg = 'prescricoes'; PG = pg;
             const div = PAGES[pg].div || pg;
             document.querySelectorAll('.pg').forEach(el => el.style.display = el.id === 'pg-' + div ? 'block' : 'none');
             document.querySelectorAll('.page').forEach(b => b.classList.toggle('on', b.dataset.pg === pg));
@@ -1098,7 +1197,8 @@
             try {if (location.hash !== '#' + pg) history.replaceState(null, '', '#' + pg);} catch (x) {}
             // redesenha os gráficos da página aberta (gráfico criado escondido fica sem tamanho)
             if (pg === 'propagandista') renderVisitas();
-            else if (PAGES[pg].fonte !== F || !FONTES[F].pronto) trocarFonte(PAGES[pg].fonte);
+            else if (pg === 'organnact') abrirOrga();
+            else if (PAGES[pg].fonte !== F || !FONTES[F].pronto || BASE === null) trocarFonte(PAGES[pg].fonte); // BASE null: base carregada por outra aba (ex.: Organnact)
             else if (BASE) render();
         }
         // clicar num estado do ranking filtra o painel por ele (clicar de novo volta para todos)
