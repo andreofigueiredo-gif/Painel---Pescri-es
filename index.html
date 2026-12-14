@@ -1237,8 +1237,8 @@
             // ciclos antigos (até o Ciclo 5 de 2025) têm pontuação incompleta: quase todos 40 e ninguém passa de 80. Só entram ciclos em que alguém chega a 91.
             const sel = document.getElementById('av-ciclo'), cs = (AVALIACAO.ciclos || []).filter(c => Math.max(...c.notas) >= 91);
             if (!cs.length) {document.getElementById('av-note').textContent = 'Sem dados de avaliação. Rode o vetexpert_sync.py para buscar no portal.'; return;}
-            // abre no último ciclo fechado
-            if (avSel === null || !cs[avSel]) {const f = cs.map((c, i) => c.status === 'FECHADO' ? i : -1).filter(i => i >= 0); avSel = f.length ? f[f.length - 1] : cs.length - 1;}
+            // abre no ciclo atual (o mais recente, mesmo em andamento)
+            if (avSel === null || !cs[avSel]) avSel = cs.length - 1;
             const dt = s => s.slice(8, 10) + '/' + s.slice(5, 7) + '/' + s.slice(2, 4);
             sel.innerHTML = cs.map((c, i) => `<option value="${i}"${i === avSel ? ' selected' : ''}>${c.nome.replace(/^(\d{4}) - CICLO (\d+)$/i, 'Ciclo $2 · $1')}${c.status === 'FECHADO' ? '' : ' (em andamento)'}</option>`).slice().reverse().join('');
             const c = cs[avSel], notas = c.notas.filter(x => x > 0), tot = notas.length;
