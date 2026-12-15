@@ -1226,16 +1226,16 @@
         // AVALIACAO-FIM
         // faixas: nota 0 não conta (desligado / sem avaliação); 60 entra em "Precisa evoluir"
         const AV_NIV = [
-            {min: 91, rot: '91 ou acima', tit: 'Alta performance', itens: ['Perfil ideal', 'Elegível para premiação'], cor: '#1e3a8a', txt: '#fff'},
-            {min: 81, rot: 'Entre 81 e 90', tit: 'Consistente', itens: ['Entrega resultados com bom potencial', 'Sem necessidade de plano de ação, mas pode evoluir'], cor: '#1d4ed8', txt: '#fff'},
+            {min: 90, rot: '90 ou acima', tit: 'Alta performance', itens: ['Perfil ideal', 'Elegível para premiação'], cor: '#1e3a8a', txt: '#fff'},
+            {min: 81, rot: 'Entre 81 e 89', tit: 'Consistente', itens: ['Entrega resultados com bom potencial', 'Sem necessidade de plano de ação, mas pode evoluir'], cor: '#1d4ed8', txt: '#fff'},
             {min: 61, rot: 'Entre 61 e 80', tit: 'Em evolução', itens: ['Plano de ação do CT'], cor: '#3b82f6', txt: '#fff'},
             {min: 0.0001, rot: '60 ou abaixo', tit: 'Precisa evoluir', itens: ['Plano de ação do seu CT para evolução', 'Acompanhamento intenso do seu CT'], cor: '#a8c8f5', txt: '#0b1f4d'}
         ];
         let avSel = null;
         const avEsc = s => String(s).replace(/[&<>"']/g, ch => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[ch]));
         function renderAvaliacao() {
-            // ciclos antigos (até o Ciclo 5 de 2025) têm pontuação incompleta: quase todos 40 e ninguém passa de 80. Só entram ciclos em que alguém chega a 91.
-            const sel = document.getElementById('av-ciclo'), cs = (AVALIACAO.ciclos || []).filter(c => Math.max(...c.notas) >= 91);
+            // ciclos antigos (até o Ciclo 5 de 2025) têm pontuação incompleta: quase todos 40 e ninguém passa de 80. Só entram ciclos em que alguém chega a 90.
+            const sel = document.getElementById('av-ciclo'), cs = (AVALIACAO.ciclos || []).filter(c => Math.max(...c.notas) >= 90);
             if (!cs.length) {document.getElementById('av-note').textContent = 'Sem dados de avaliação. Rode o vetexpert_sync.py para buscar no portal.'; return;}
             // abre no ciclo atual (o mais recente, mesmo em andamento)
             if (avSel === null || !cs[avSel]) avSel = cs.length - 1;
@@ -1249,7 +1249,7 @@
             const alt = H + (H - 1) * G, ins = y => 50 * (1 - y / alt);
             document.getElementById('av-pir').innerHTML = AV_NIV.map((nv, i) => {
                 const y0 = i * (1 + G), y1 = y0 + 1, a = ins(y0), b = ins(y1);
-                return `<div class="av-niv" data-i="${i}" style="background:${nv.cor};color:${nv.txt};clip-path:polygon(${a}% 0,${100 - a}% 0,${100 - b}% 100%,${b}% 100%);${i === 0 ? '--dy:20px' : ''}">${i === 0 ? '<span class="av-topo"><b>91</b>ou acima</span>' : `<span>${nv.rot}</span>`}</div>`;
+                return `<div class="av-niv" data-i="${i}" style="background:${nv.cor};color:${nv.txt};clip-path:polygon(${a}% 0,${100 - a}% 0,${100 - b}% 100%,${b}% 100%);${i === 0 ? '--dy:20px' : ''}">${i === 0 ? '<span class="av-topo"><b>90</b>ou acima</span>' : `<span>${nv.rot}</span>`}</div>`;
             }).join('');
             const p = n => tot ? Math.round(n / tot * 100) + '%' : '—';
             document.getElementById('av-info').innerHTML = AV_NIV.map((nv, i) => `
