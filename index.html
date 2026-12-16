@@ -612,7 +612,7 @@
                     <h2>Evolução de visitas</h2>
                     <p>Visitas, quantidade de propagandistas e média de visitas por propagandista</p>
                 </div>
-                <div><button class="pill on" data-vr="all">Tudo</button> <button class="pill" data-vr="12">12 meses</button> <button class="pill" data-vr="6">6 meses</button></div>
+                <div><button class="pill on" data-vr="all">Tudo</button> <button class="pill" data-vr="12">12 meses</button> <button class="pill" data-vr="6">6 meses</button> <button class="pill" id="vxls" type="button" title="Baixar os meses do período selecionado em Excel">⬇ Excel</button></div>
             </div>
             <div class="kpis" id="vkpis" style="margin-top:6px"></div>
             <div class="rolar"><div class="box"><canvas id="vc"></canvas></div></div><p class="dica">↔ arraste o gráfico para ver os outros meses</p>
@@ -1216,6 +1216,20 @@
         document.getElementById('vreset').onclick = () => {
             if (!confirm('Descartar os meses lançados só neste navegador e voltar aos dados do código?')) return;
             try {localStorage.removeItem(VKEY);} catch (x) {} renderVisitas();
+        };
+        // baixa em Excel os meses do período selecionado (Tudo / 12 / 6 meses)
+        document.getElementById('vxls').onclick = () => {
+            const all = vDados(), d = vRange === 'all' ? all : all.slice(Math.max(0, all.length - +vRange));
+            if (!d.length) return alert('Sem dados de visitas para baixar.');
+            const ws = XLSX.utils.aoa_to_sheet([['Mês', 'Visitas', 'Propagandistas', 'Média por propagandista'],
+                ...d.map(o => [new Date(Math.floor(o.k / 100), o.k % 100 - 1, 1), o.v, o.p, o.med == null ? '' : Math.round(o.med * 10) / 10])], {cellDates: true});
+            for (let r = 1; r <= d.length; r++) {
+                const m = ws[XLSX.utils.encode_cell({r, c: 0})]; if (m) m.z = 'mmm/yy';
+                ['#,##0', '#,##0', '#,##0.0'].forEach((z, i) => {const c = ws[XLSX.utils.encode_cell({r, c: i + 1})]; if (c && c.t === 'n') c.z = z;});
+            }
+            ws['!cols'] = [{wch: 10}, {wch: 12}, {wch: 16}, {wch: 24}];
+            const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Visitas');
+            XLSX.writeFile(wb, `Evolução de visitas (${lab(d[0].k).replace('/', '-')} a ${lab(d[d.length - 1].k).replace('/', '-')}).xlsx`);
         };
         document.querySelectorAll('[data-vr]').forEach(b => b.onclick = () => {vRange = b.dataset.vr; document.querySelectorAll('[data-vr]').forEach(x => x.classList.toggle('on', x == b)); renderVisitas();});
         renderVisitas();
